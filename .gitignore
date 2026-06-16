@@ -1,0 +1,16 @@
+node_modules/
+dist/
+build/
+.vite/
+
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+
+.DS_Store
+.env
+.env.*
+
+.idea/
+.vscode/

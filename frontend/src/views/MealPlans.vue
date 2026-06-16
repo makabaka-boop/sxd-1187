@@ -1,0 +1,305 @@
+<template>
+  <div class="page-container">
+    <div class="page-header">
+      <h2 class="page-title">备餐计划管理</h2>
+      <div>
+        <el-button type="success" @click="handleExport">
+          <el-icon><Download /></el-icon>
+          导出计划
+        </el-button>
+        <el-button type="primary" @click="handleAdd">
+          <el-icon><Plus /></el-icon>
+          新建计划
+        </el-button>
+      </div>
+    </div>
+
+    <div class="filter-bar">
+      <el-form :inline="true" :model="filters" @submit.prevent>
+        <el-form-item label="门店">
+          <el-select v-model="filters.store_id" placeholder="请选择门店" clearable style="width: 150px;">
+            <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="餐品">
+          <el-select v-model="filters.meal_id" placeholder="请选择餐品" clearable style="width: 150px;">
+            <el-option v-for="meal in meals" :key="meal.id" :label="meal.name" :value="meal.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="时段">
+          <el-select v-model="filters.time_slot_id" placeholder="请选择时段" clearable style="width: 150px;">
+            <el-option v-for="slot in timeSlots" :key="slot.id" :label="slot.name" :value="slot.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="人员">
+          <el-select v-model="filters.preparer_id" placeholder="请选择人员" clearable style="width: 150px;">
+            <el-option v-for="staff in preparers" :key="staff.id" :label="staff.name" :value="staff.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="状态">
+          <el-select v-model="filters.status" placeholder="请选择状态" clearable style="width: 150px;">
+            <el-option v-for="item in STATUS_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="日期范围">
+          <el-date-picker
+            v-model="dateRange"
+            type="daterange"
+            range-separator="至"
+            start-placeholder="开始日期"
+            end-placeholder="结束日期"
+            value-format="YYYY-MM-DD"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="loadData">
+            <el-icon><Search /></el-icon>
+            查询
+          </el-button>
+          <el-button @click="resetFilters">
+            <el-icon><RefreshRight /></el-icon>
+            重置
+          </el-button>
+        </el-form-item>
+      </el-form>
+    </div>
+
+    <div class="table-container">
+      <el-table :data="tableData" border stripe v-loading="loading">
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="plan_date" label="计划日期" width="120" />
+        <el-table-column label="门店" width="140">
+          <template #default="{ row }">
+            {{ row.store?.name }}
+          </template>
+        </el-table-column>
+        <el-table-column label="餐品" width="140">
+          <template #default="{ row }">
+            {{ row.meal?.name }}
+          </template>
+        </el-table-column>
+        <el-table-column label="时段" width="120">
+          <template #default="{ row }">
+            {{ row.time_slot?.name }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="quantity" label="计划数量" width="100" />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <span :class="['status-tag', STATUS_MAP[row.status]?.class]">
+              {{ STATUS_MAP[row.status]?.label }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="备餐人员" width="100">
+          <template #default="{ row }">
+            {{ row.preparer?.name || '-' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="复核人员" width="100">
+          <template #default="{ row }">
+            {{ row.reviewer?.name || '-' }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="notes" label="备注" min-width="150" show-overflow-tooltip />
+        <el-table-column label="操作" width="180" fixed="right">
+          <template #default="{ row }">
+            <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
+            <el-button type="danger" size="small" link @click="handleDelete(row)">删除</el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <el-dialog v-model="dialogVisible" :title="isEdit ? '编辑计划' : '新建计划'" width="500px">
+      <el-form :model="form" :rules="rules" ref="formRef" label-width="100px">
+        <el-form-item label="门店" prop="store_id">
+          <el-select v-model="form.store_id" placeholder="请选择门店" style="width: 100%;">
+            <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="餐品" prop="meal_id">
+          <el-select v-model="form.meal_id" placeholder="请选择餐品" style="width: 100%;">
+            <el-option v-for="meal in meals" :key="meal.id" :label="meal.name" :value="meal.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="时段" prop="time_slot_id">
+          <el-select v-model="form.time_slot_id" placeholder="请选择时段" style="width: 100%;">
+            <el-option v-for="slot in timeSlots" :key="slot.id" :label="slot.name" :value="slot.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="计划日期" prop="plan_date">
+          <el-date-picker v-model="form.plan_date" type="date" value-format="YYYY-MM-DD" style="width: 100%;" />
+        </el-form-item>
+        <el-form-item label="计划数量" prop="quantity">
+          <el-input-number v-model="form.quantity" :min="1" :max="1000" style="width: 100%;" />
+        </el-form-item>
+        <el-form-item label="备餐人员" prop="preparer_id">
+          <el-select v-model="form.preparer_id" placeholder="请选择备餐人员" clearable style="width: 100%;">
+            <el-option v-for="staff in preparers" :key="staff.id" :label="staff.name" :value="staff.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="备注">
+          <el-input v-model="form.notes" type="textarea" :rows="3" />
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="dialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitForm">确定</el-button>
+      </template>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { api } from '@/api'
+import { STATUS_MAP, STATUS_OPTIONS } from '@/utils/constants'
+
+const loading = ref(false)
+const tableData = ref([])
+const stores = ref([])
+const meals = ref([])
+const timeSlots = ref([])
+const preparers = ref([])
+const dialogVisible = ref(false)
+const isEdit = ref(false)
+const formRef = ref(null)
+const dateRange = ref([])
+
+const filters = reactive({
+  store_id: null,
+  meal_id: null,
+  time_slot_id: null,
+  preparer_id: null,
+  status: null
+})
+
+const form = reactive({
+  id: null,
+  store_id: null,
+  meal_id: null,
+  time_slot_id: null,
+  plan_date: '',
+  quantity: 10,
+  preparer_id: null,
+  notes: ''
+})
+
+const rules = {
+  store_id: [{ required: true, message: '请选择门店', trigger: 'change' }],
+  meal_id: [{ required: true, message: '请选择餐品', trigger: 'change' }],
+  time_slot_id: [{ required: true, message: '请选择时段', trigger: 'change' }],
+  plan_date: [{ required: true, message: '请选择日期', trigger: 'change' }],
+  quantity: [{ required: true, message: '请输入数量', trigger: 'blur' }]
+}
+
+const loadOptions = async () => {
+  const [storesRes, mealsRes, slotsRes, staffRes] = await Promise.all([
+    api.getStores(),
+    api.getMeals(),
+    api.getTimeSlots(),
+    api.getStaff({ role: 'preparer' })
+  ])
+  stores.value = storesRes
+  meals.value = mealsRes
+  timeSlots.value = slotsRes
+  preparers.value = staffRes
+}
+
+const loadData = async () => {
+  loading.value = true
+  try {
+    const params = { ...filters }
+    if (dateRange.value && dateRange.value.length === 2) {
+      params.start_date = dateRange.value[0]
+      params.end_date = dateRange.value[1]
+    }
+    const res = await api.getMealPlans(params)
+    tableData.value = res
+  } catch (error) {
+    ElMessage.error('加载数据失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+const resetFilters = () => {
+  filters.store_id = null
+  filters.meal_id = null
+  filters.time_slot_id = null
+  filters.preparer_id = null
+  filters.status = null
+  dateRange.value = []
+  loadData()
+}
+
+const handleAdd = () => {
+  isEdit.value = false
+  Object.assign(form, {
+    id: null,
+    store_id: null,
+    meal_id: null,
+    time_slot_id: null,
+    plan_date: '',
+    quantity: 10,
+    preparer_id: null,
+    notes: ''
+  })
+  dialogVisible.value = true
+}
+
+const handleEdit = (row) => {
+  isEdit.value = true
+  Object.assign(form, row)
+  dialogVisible.value = true
+}
+
+const submitForm = async () => {
+  if (!formRef.value) return
+  await formRef.value.validate(async (valid) => {
+    if (valid) {
+      try {
+        if (isEdit.value) {
+          await api.updateMealPlan(form.id, form)
+          ElMessage.success('更新成功')
+        } else {
+          await api.createMealPlan(form)
+          ElMessage.success('创建成功')
+        }
+        dialogVisible.value = false
+        loadData()
+      } catch (error) {
+        ElMessage.error(error.response?.data?.detail || '操作失败')
+      }
+    }
+  })
+}
+
+const handleDelete = (row) => {
+  ElMessageBox.confirm('确定要删除该计划吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(async () => {
+    await api.deleteMealPlan(row.id)
+    ElMessage.success('删除成功')
+    loadData()
+  }).catch(() => {})
+}
+
+const handleExport = () => {
+  const params = { ...filters }
+  if (dateRange.value && dateRange.value.length === 2) {
+    params.start_date = dateRange.value[0]
+    params.end_date = dateRange.value[1]
+  }
+  api.exportMealPlans(params)
+}
+
+onMounted(() => {
+  loadOptions()
+  loadData()
+})
+</script>

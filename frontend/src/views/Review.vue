@@ -1,0 +1,295 @@
+<template>
+  <div class="page-container">
+    <div class="page-header">
+      <h2 class="page-title">复核管理</h2>
+      <el-button type="primary" @click="loadData">
+        <el-icon><Refresh /></el-icon>
+        刷新
+      </el-button>
+    </div>
+
+    <el-row :gutter="20" style="margin-bottom: 20px;">
+      <el-col :span="6">
+        <div class="dashboard-card">
+          <div class="card-header">
+            <span class="card-title">待复核</span>
+          </div>
+          <div class="card-value" style="color: #f56c6c;">{{ stats.pending }}</div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="dashboard-card">
+          <div class="card-header">
+            <span class="card-title">今日已复核</span>
+          </div>
+          <div class="card-value" style="color: #67c23a;">{{ stats.approved }}</div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="dashboard-card">
+          <div class="card-header">
+            <span class="card-title">已退回</span>
+          </div>
+          <div class="card-value" style="color: #e6a23c;">{{ stats.rejected }}</div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="dashboard-card">
+          <div class="card-header">
+            <span class="card-title">可出品</span>
+          </div>
+          <div class="card-value" style="color: #409eff;">{{ stats.ready }}</div>
+        </div>
+      </el-col>
+    </el-row>
+
+    <div class="filter-bar">
+      <el-form :inline="true" :model="filters" @submit.prevent>
+        <el-form-item label="门店">
+          <el-select v-model="filters.store_id" placeholder="请选择门店" clearable style="width: 150px;">
+            <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="时段">
+          <el-select v-model="filters.time_slot_id" placeholder="请选择时段" clearable style="width: 150px;">
+            <el-option v-for="slot in timeSlots" :key="slot.id" :label="slot.name" :value="slot.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item>
+          <el-button type="primary" @click="loadData">
+            <el-icon><Search /></el-icon>
+            查询
+          </el-button>
+        </el-form-item>
+      </el-form>
+    </div>
+
+    <div class="table-container">
+      <el-table :data="tableData" border stripe v-loading="loading">
+        <el-table-column prop="id" label="ID" width="80" />
+        <el-table-column prop="plan_date" label="计划日期" width="120" />
+        <el-table-column label="门店" width="140">
+          <template #default="{ row }">
+            {{ row.store?.name }}
+          </template>
+        </el-table-column>
+        <el-table-column label="餐品" width="140">
+          <template #default="{ row }">
+            {{ row.meal?.name }}
+          </template>
+        </el-table-column>
+        <el-table-column label="时段" width="120">
+          <template #default="{ row }">
+            {{ row.time_slot?.name }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="quantity" label="计划数量" width="100" />
+        <el-table-column label="状态" width="100">
+          <template #default="{ row }">
+            <span :class="['status-tag', STATUS_MAP[row.status]?.class]">
+              {{ STATUS_MAP[row.status]?.label }}
+            </span>
+          </template>
+        </el-table-column>
+        <el-table-column label="备餐人员" width="100">
+          <template #default="{ row }">
+            {{ row.preparer?.name || '-' }}
+          </template>
+        </el-table-column>
+        <el-table-column prop="prepared_at" label="备料完成时间" width="180" />
+        <el-table-column label="操作" width="280" fixed="right">
+          <template #default="{ row }">
+            <el-button 
+              v-if="row.status === 'reviewing'"
+              type="success" 
+              size="small" 
+              @click="handleReview(row, true)"
+            >
+              <el-icon><CircleCheck /></el-icon>
+              通过
+            </el-button>
+            <el-button 
+              v-if="row.status === 'reviewing'"
+              type="danger" 
+              size="small" 
+              @click="handleReview(row, false)"
+            >
+              <el-icon><Close /></el-icon>
+              退回
+            </el-button>
+            <el-button 
+              v-if="row.status === 'ready'"
+              type="primary" 
+              size="small" 
+              @click="handleComplete(row)"
+            >
+              <el-icon><Check /></el-icon>
+              结束出品
+            </el-button>
+            <el-button 
+              type="info" 
+              size="small" 
+              @click="handleViewDetail(row)"
+            >
+              <el-icon><View /></el-icon>
+              详情
+            </el-button>
+          </template>
+        </el-table-column>
+      </el-table>
+    </div>
+
+    <el-dialog v-model="reviewDialogVisible" title="复核处理" width="500px">
+      <el-form :model="reviewForm" label-width="100px">
+        <el-form-item label="最终数量">
+          <el-input-number v-model="reviewForm.final_quantity" :min="0" :max="1000" style="width: 100%;" />
+        </el-form-item>
+        <el-form-item label="问题说明">
+          <el-input 
+            v-model="reviewForm.issues_found" 
+            type="textarea" 
+            :rows="3" 
+            placeholder="请说明发现的问题"
+          />
+        </el-form-item>
+        <el-form-item>
+          <el-checkbox v-model="reviewForm.is_approved">
+            确认通过
+          </el-checkbox>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="reviewDialogVisible = false">取消</el-button>
+        <el-button type="primary" @click="submitReview">确定</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="detailDialogVisible" title="计划详情" width="600px">
+      <el-descriptions :column="2" border v-if="currentPlan">
+        <el-descriptions-item label="计划ID">{{ currentPlan.id }}</el-descriptions-item>
+        <el-descriptions-item label="计划日期">{{ currentPlan.plan_date }}</el-descriptions-item>
+        <el-descriptions-item label="门店">{{ currentPlan.store?.name }}</el-descriptions-item>
+        <el-descriptions-item label="餐品">{{ currentPlan.meal?.name }}</el-descriptions-item>
+        <el-descriptions-item label="时段">{{ currentPlan.time_slot?.name }}</el-descriptions-item>
+        <el-descriptions-item label="计划数量">{{ currentPlan.quantity }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <span :class="['status-tag', STATUS_MAP[currentPlan.status]?.class]">
+            {{ STATUS_MAP[currentPlan.status]?.label }}
+          </span>
+        </el-descriptions-item>
+        <el-descriptions-item label="备餐人员">{{ currentPlan.preparer?.name }}</el-descriptions-item>
+        <el-descriptions-item label="复核人员">{{ currentPlan.reviewer?.name || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="备料完成时间">{{ currentPlan.prepared_at || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="复核完成时间">{{ currentPlan.reviewed_at || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="备注" :span="2">{{ currentPlan.notes || '-' }}</el-descriptions-item>
+      </el-descriptions>
+    </el-dialog>
+  </div>
+</template>
+
+<script setup>
+import { ref, reactive, onMounted, computed } from 'vue'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { api } from '@/api'
+import { STATUS_MAP } from '@/utils/constants'
+
+const loading = ref(false)
+const tableData = ref([])
+const stores = ref([])
+const timeSlots = ref([])
+const reviewDialogVisible = ref(false)
+const detailDialogVisible = ref(false)
+const currentPlanId = ref(null)
+const currentPlan = ref(null)
+
+const filters = reactive({
+  store_id: null,
+  time_slot_id: null,
+  status: 'reviewing'
+})
+
+const reviewForm = reactive({
+  meal_plan_id: null,
+  final_quantity: 0,
+  issues_found: '',
+  is_approved: false
+})
+
+const stats = computed(() => {
+  const data = tableData.value
+  return {
+    pending: data.filter(d => d.status === 'reviewing').length,
+    approved: data.filter(d => d.status === 'ready' || d.status === 'completed').length,
+    rejected: data.filter(d => d.status === 'replenishment').length,
+    ready: data.filter(d => d.status === 'ready').length
+  }
+})
+
+const loadOptions = async () => {
+  const [storesRes, slotsRes] = await Promise.all([
+    api.getStores(),
+    api.getTimeSlots()
+  ])
+  stores.value = storesRes
+  timeSlots.value = slotsRes
+}
+
+const loadData = async () => {
+  loading.value = true
+  try {
+    const res = await api.getMealPlans({
+      ...filters,
+      status: undefined
+    })
+    tableData.value = res.filter(d => ['reviewing', 'replenishment', 'ready', 'completed'].includes(d.status))
+  } catch (error) {
+    ElMessage.error('加载数据失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+const handleReview = async (row, isApproved) => {
+  currentPlanId.value = row.id
+  Object.assign(reviewForm, {
+    meal_plan_id: row.id,
+    final_quantity: row.quantity,
+    issues_found: '',
+    is_approved: isApproved
+  })
+  reviewDialogVisible.value = true
+}
+
+const submitReview = async () => {
+  try {
+    await api.reviewPlan(currentPlanId.value, reviewForm)
+    ElMessage.success(reviewForm.is_approved ? '复核通过' : '已退回')
+    reviewDialogVisible.value = false
+    loadData()
+  } catch (error) {
+    ElMessage.error(error.response?.data?.detail || '操作失败')
+  }
+}
+
+const handleComplete = async (row) => {
+  ElMessageBox.confirm('确定要结束该计划吗？', '提示', {
+    confirmButtonText: '确定',
+    cancelButtonText: '取消',
+    type: 'warning'
+  }).then(async () => {
+    await api.completePlan(row.id)
+    ElMessage.success('计划已结束')
+    loadData()
+  }).catch(() => {})
+}
+
+const handleViewDetail = async (row) => {
+  currentPlan.value = await api.getMealPlan(row.id)
+  detailDialogVisible.value = true
+}
+
+onMounted(() => {
+  loadOptions()
+  loadData()
+})
+</script>

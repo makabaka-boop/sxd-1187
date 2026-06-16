@@ -1,0 +1,141 @@
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+html, body {
+  height: 100%;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+}
+
+.page-container {
+  padding: 20px;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 20px;
+}
+
+.page-title {
+  font-size: 20px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.filter-bar {
+  background: #fff;
+  padding: 20px;
+  border-radius: 8px;
+  margin-bottom: 20px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+}
+
+.table-container {
+  background: #fff;
+  padding: 20px;
+  border-radius: 8px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+}
+
+.status-tag {
+  padding: 4px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.status-pending {
+  background: #fdf6ec;
+  color: #e6a23c;
+}
+
+.status-preparing {
+  background: #ecf5ff;
+  color: #409eff;
+}
+
+.status-reviewing {
+  background: #fef0f0;
+  color: #f56c6c;
+}
+
+.status-replenishment {
+  background: #fef0f0;
+  color: #f56c6c;
+}
+
+.status-ready {
+  background: #f0f9eb;
+  color: #67c23a;
+}
+
+.status-completed {
+  background: #909399;
+  color: #fff;
+}
+
+.dashboard-card {
+  background: #fff;
+  border-radius: 8px;
+  padding: 20px;
+  box-shadow: 0 2px 12px 0 rgba(0, 0, 0, 0.1);
+}
+
+.card-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.card-title {
+  font-size: 14px;
+  color: #909399;
+}
+
+.card-value {
+  font-size: 32px;
+  font-weight: 600;
+  color: #303133;
+}
+
+.card-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 24px;
+}
+
+.chart-container {
+  height: 300px;
+  width: 100%;
+}
+
+.anomaly-card {
+  border-radius: 8px;
+  padding: 16px;
+  margin-bottom: 12px;
+  border-left: 4px solid;
+}
+
+.anomaly-high {
+  background: #fef0f0;
+  border-left-color: #f56c6c;
+}
+
+.anomaly-medium {
+  background: #fdf6ec;
+  border-left-color: #e6a23c;
+}
+
+.anomaly-low {
+  background: #ecf5ff;
+  border-left-color: #409eff;
+}
