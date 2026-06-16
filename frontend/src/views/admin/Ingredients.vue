@@ -99,7 +99,8 @@ const rules = {
 }
 
 const loadMeals = async () => {
-  meals.value = await api.getMeals()
+  const res = await api.getMeals()
+  meals.value = res.filter(m => m.is_active)
 }
 
 const loadData = async () => {

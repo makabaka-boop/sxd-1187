@@ -116,7 +116,6 @@ class MealPlanCreate(MealPlanBase):
 
 
 class MealPlanUpdate(BaseModel):
-    status: Optional[str] = None
     preparer_id: Optional[int] = None
     reviewer_id: Optional[int] = None
     notes: Optional[str] = None

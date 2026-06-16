@@ -202,10 +202,10 @@ const loadOptions = async () => {
     api.getTimeSlots(),
     api.getStaff({ role: 'preparer' })
   ])
-  stores.value = storesRes
-  meals.value = mealsRes
-  timeSlots.value = slotsRes
-  preparers.value = staffRes
+  stores.value = storesRes.filter(s => s.is_active)
+  meals.value = mealsRes.filter(m => m.is_active)
+  timeSlots.value = slotsRes.filter(s => s.is_active)
+  preparers.value = staffRes.filter(s => s.is_active)
 }
 
 const loadData = async () => {

@@ -230,8 +230,8 @@ const loadOptions = async () => {
     api.getStores(),
     api.getTimeSlots()
   ])
-  stores.value = storesRes
-  timeSlots.value = slotsRes
+  stores.value = storesRes.filter(s => s.is_active)
+  timeSlots.value = slotsRes.filter(s => s.is_active)
 }
 
 const loadData = async () => {

@@ -111,7 +111,8 @@ const getRoleTagType = (role) => {
 }
 
 const loadStores = async () => {
-  stores.value = await api.getStores()
+  const res = await api.getStores()
+  stores.value = res.filter(s => s.is_active)
 }
 
 const loadData = async () => {

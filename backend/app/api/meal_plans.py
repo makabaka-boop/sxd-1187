@@ -66,6 +66,23 @@ def get_meal_plan(plan_id: int, db: Session = Depends(get_db)):
 
 @router.post("/", response_model=schemas.MealPlan)
 def create_meal_plan(plan: schemas.MealPlanCreate, db: Session = Depends(get_db)):
+    store = db.query(models.Store).filter(models.Store.id == plan.store_id).first()
+    if not store or not store.is_active:
+        raise HTTPException(status_code=400, detail="所选门店不存在或已停用")
+    
+    meal = db.query(models.Meal).filter(models.Meal.id == plan.meal_id).first()
+    if not meal or not meal.is_active:
+        raise HTTPException(status_code=400, detail="所选餐品不存在或已停用")
+    
+    slot = db.query(models.TimeSlot).filter(models.TimeSlot.id == plan.time_slot_id).first()
+    if not slot or not slot.is_active:
+        raise HTTPException(status_code=400, detail="所选时段不存在或已停用")
+    
+    if plan.preparer_id:
+        preparer = db.query(models.Staff).filter(models.Staff.id == plan.preparer_id).first()
+        if not preparer or not preparer.is_active:
+            raise HTTPException(status_code=400, detail="所选备餐人员不存在或已停用")
+    
     existing = db.query(models.MealPlan).filter(
         models.MealPlan.store_id == plan.store_id,
         models.MealPlan.meal_id == plan.meal_id,
@@ -101,6 +118,17 @@ def update_meal_plan(plan_id: int, plan_update: schemas.MealPlanUpdate, db: Sess
         raise HTTPException(status_code=404, detail="备餐计划不存在")
     
     update_data = plan_update.model_dump(exclude_unset=True)
+    
+    if "preparer_id" in update_data and update_data["preparer_id"] is not None:
+        preparer = db.query(models.Staff).filter(models.Staff.id == update_data["preparer_id"]).first()
+        if not preparer or not preparer.is_active:
+            raise HTTPException(status_code=400, detail="所选备餐人员不存在或已停用")
+    
+    if "reviewer_id" in update_data and update_data["reviewer_id"] is not None:
+        reviewer = db.query(models.Staff).filter(models.Staff.id == update_data["reviewer_id"]).first()
+        if not reviewer or not reviewer.is_active:
+            raise HTTPException(status_code=400, detail="所选复核人员不存在或已停用")
+    
     for key, value in update_data.items():
         setattr(db_plan, key, value)
     
@@ -145,7 +173,9 @@ def finish_preparation(
     if db_plan.status != "preparing":
         raise HTTPException(status_code=400, detail="当前状态不允许完成备料")
     
-    db_record = models.PreparationRecord(**record.model_dump())
+    record_data = record.model_dump()
+    record_data["meal_plan_id"] = plan_id
+    db_record = models.PreparationRecord(**record_data)
     db.add(db_record)
     
     if record.missing_ingredients and not record.replacement_confirmed:
@@ -204,7 +234,9 @@ def review_plan(
     if db_plan.status != "reviewing":
         raise HTTPException(status_code=400, detail="当前状态不允许复核")
     
-    db_review = models.ReviewRecord(**review.model_dump())
+    review_data = review.model_dump()
+    review_data["meal_plan_id"] = plan_id
+    db_review = models.ReviewRecord(**review_data)
     db.add(db_review)
     
     if review.is_approved:
