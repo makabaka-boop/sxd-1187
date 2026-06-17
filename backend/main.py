@@ -1,11 +1,11 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from app.database import Base, engine
-from app.api import stores, meals, ingredient_packages, time_slots, staff, meal_plans, dashboard, export, auth
+from app.api import stores, meals, ingredient_packages, time_slots, staff, meal_plans, dashboard, export, auth, anomaly_records
 
 Base.metadata.create_all(bind=engine)
 
-app = FastAPI(title="轻食备餐计划与出品核对平台", version="1.0.0")
+app = FastAPI(title="轻食备餐计划与出品核对平台", version="1.1.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -24,6 +24,7 @@ app.include_router(staff.router, prefix="/api")
 app.include_router(meal_plans.router, prefix="/api")
 app.include_router(dashboard.router, prefix="/api")
 app.include_router(export.router, prefix="/api")
+app.include_router(anomaly_records.router, prefix="/api")
 
 
 @app.get("/api/health")

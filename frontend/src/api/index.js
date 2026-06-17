@@ -80,6 +80,17 @@ export const api = {
   getTimeslotPressure: () => request.get('/dashboard/timeslot-pressure'),
   getReviewRate: () => request.get('/dashboard/review-rate'),
   getAnomalies: () => request.get('/dashboard/anomalies'),
+  getAnomalyMealDistribution: (days = 7) => request.get('/dashboard/anomaly-meal-distribution', { params: { days } }),
+  getAnomalyTypeDistribution: (days = 7) => request.get('/dashboard/anomaly-type-distribution', { params: { days } }),
+
+  getAnomalyRecords: (params) => request.get('/anomaly-records', { params }),
+  getAnomalyRecord: (id) => request.get(`/anomaly-records/${id}`),
+  createAnomalyRecord: (data) => request.post('/anomaly-records', data),
+  handleAnomaly: (id, data) => request.put(`/anomaly-records/${id}/handle`, data),
+  closeAnomaly: (id, data) => request.put(`/anomaly-records/${id}/close`, data),
+  getAnomaliesByMeal: (mealId, params) => request.get(`/anomaly-records/meal/${mealId}`, { params }),
+  getAnomaliesByIngredientPackage: (packageId, params) => request.get(`/anomaly-records/ingredient-package/${packageId}`, { params }),
+  getAnomalyStatsSummary: () => request.get('/anomaly-records/stats/summary'),
   
   exportMealPlans: (params) => {
     const query = new URLSearchParams(params).toString()

@@ -68,6 +68,7 @@ class MealPlan(Base):
     plan_date = Column(Date, nullable=False)
     quantity = Column(Integer, nullable=False)
     status = Column(String(20), default="pending")
+    anomaly_status = Column(String(20), default="none")
     preparer_id = Column(Integer, ForeignKey("staff.id"))
     reviewer_id = Column(Integer, ForeignKey("staff.id"))
     prepared_at = Column(DateTime)
@@ -80,6 +81,7 @@ class MealPlan(Base):
     time_slot = relationship("TimeSlot")
     preparer = relationship("Staff", foreign_keys=[preparer_id])
     reviewer = relationship("Staff", foreign_keys=[reviewer_id])
+    anomaly_records = relationship("AnomalyRecord", back_populates="meal_plan")
 
 
 class PreparationRecord(Base):
@@ -103,3 +105,32 @@ class ReviewRecord(Base):
     is_approved = Column(Boolean, default=False)
     created_at = Column(DateTime, default=datetime.now)
     meal_plan = relationship("MealPlan")
+
+
+class AnomalyRecord(Base):
+    __tablename__ = "anomaly_records"
+    id = Column(Integer, primary_key=True, index=True)
+    meal_plan_id = Column(Integer, ForeignKey("meal_plans.id"), nullable=False)
+    anomaly_type = Column(String(50), nullable=False)
+    severity = Column(String(20), default="medium")
+    ingredient_package_id = Column(Integer, ForeignKey("ingredient_packages.id"))
+    reported_by = Column(Integer, ForeignKey("staff.id"))
+    handled_by = Column(Integer, ForeignKey("staff.id"))
+    closed_by = Column(Integer, ForeignKey("staff.id"))
+    plan_quantity = Column(Integer)
+    actual_quantity = Column(Integer)
+    final_quantity = Column(Integer)
+    missing_ingredients = Column(Text)
+    anomaly_reason = Column(Text, nullable=False)
+    handling_notes = Column(Text)
+    review_verdict = Column(Text)
+    handling_status = Column(String(20), default="pending")
+    is_closed = Column(Boolean, default=False)
+    created_at = Column(DateTime, default=datetime.now)
+    handled_at = Column(DateTime)
+    closed_at = Column(DateTime)
+    meal_plan = relationship("MealPlan", back_populates="anomaly_records")
+    ingredient_package = relationship("IngredientPackage")
+    reporter = relationship("Staff", foreign_keys=[reported_by])
+    handler = relationship("Staff", foreign_keys=[handled_by])
+    closer = relationship("Staff", foreign_keys=[closed_by])

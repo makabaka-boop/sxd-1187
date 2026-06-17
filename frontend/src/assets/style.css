@@ -139,3 +139,19 @@ html, body {
   background: #ecf5ff;
   border-left-color: #409eff;
 }
+
+.clickable-stat-card {
+  cursor: pointer;
+  transition: all 0.25s ease;
+}
+
+.clickable-stat-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 6px 20px 0 rgba(0, 0, 0, 0.15);
+}
+
+.card-subtitle {
+  font-size: 12px;
+  color: #909399;
+  margin-top: 8px;
+}

@@ -125,6 +125,27 @@ class MealPlanUpdate(BaseModel):
 class MealPlan(MealPlanBase):
     id: int
     status: str
+    anomaly_status: str = "none"
+    reviewer_id: Optional[int] = None
+    prepared_at: Optional[datetime] = None
+    reviewed_at: Optional[datetime] = None
+    created_at: datetime
+    is_valid: bool
+    store: Optional[Store] = None
+    meal: Optional[Meal] = None
+    time_slot: Optional[TimeSlot] = None
+    preparer: Optional[Staff] = None
+    reviewer: Optional[Staff] = None
+    anomaly_records: Optional[List["AnomalyRecord"]] = None
+
+    class Config:
+        from_attributes = True
+
+
+class MealPlanSimple(MealPlanBase):
+    id: int
+    status: str
+    anomaly_status: str = "none"
     reviewer_id: Optional[int] = None
     prepared_at: Optional[datetime] = None
     reviewed_at: Optional[datetime] = None
@@ -187,6 +208,9 @@ class DashboardStats(BaseModel):
     total_plans: int
     completion_rate: float
     missing_ingredient_count: int
+    anomaly_count: int = 0
+    pending_anomaly_count: int = 0
+    closed_anomaly_count: int = 0
 
 
 class MissingDistribution(BaseModel):
@@ -206,6 +230,17 @@ class AnomalyDetection(BaseModel):
     related_ids: List[int]
 
 
+class AnomalyMealDistribution(BaseModel):
+    meal_id: int
+    meal_name: str
+    count: int
+
+
+class AnomalyTypeDistribution(BaseModel):
+    anomaly_type: str
+    count: int
+
+
 class LoginRequest(BaseModel):
     staff_id: int
 
@@ -221,3 +256,55 @@ class LoginResponse(BaseModel):
     token: str
     staff: StaffWithStore
     role_name: str
+
+
+class AnomalyRecordBase(BaseModel):
+    meal_plan_id: int
+    anomaly_type: str
+    severity: Optional[str] = "medium"
+    ingredient_package_id: Optional[int] = None
+    plan_quantity: Optional[int] = None
+    actual_quantity: Optional[int] = None
+    final_quantity: Optional[int] = None
+    missing_ingredients: Optional[str] = None
+    anomaly_reason: str
+    handling_notes: Optional[str] = None
+
+
+class AnomalyRecordCreate(AnomalyRecordBase):
+    pass
+
+
+class AnomalyRecordHandle(BaseModel):
+    handling_notes: str
+    handling_status: Optional[str] = "processing"
+
+
+class AnomalyRecordClose(BaseModel):
+    review_verdict: str
+    handling_status: Optional[str] = "closed"
+
+
+class AnomalyRecord(AnomalyRecordBase):
+    id: int
+    reported_by: Optional[int] = None
+    handled_by: Optional[int] = None
+    closed_by: Optional[int] = None
+    review_verdict: Optional[str] = None
+    handling_status: str = "pending"
+    is_closed: bool = False
+    created_at: datetime
+    handled_at: Optional[datetime] = None
+    closed_at: Optional[datetime] = None
+    meal_plan: Optional[MealPlanSimple] = None
+    ingredient_package: Optional[IngredientPackage] = None
+    reporter: Optional[Staff] = None
+    handler: Optional[Staff] = None
+    closer: Optional[Staff] = None
+
+    class Config:
+        from_attributes = True
+
+
+MealPlan.model_rebuild()
+AnomalyRecord.model_rebuild()

@@ -32,6 +32,15 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         models.PreparationRecord.missing_ingredients != ""
     ).all()
     missing_ingredient_count = len(missing_records)
+
+    start_date = today - timedelta(days=30)
+    all_anomalies = db.query(models.AnomalyRecord).join(models.MealPlan).filter(
+        models.MealPlan.plan_date >= start_date,
+        models.MealPlan.is_valid == True
+    ).all()
+    anomaly_count = len(all_anomalies)
+    pending_anomaly_count = sum(1 for a in all_anomalies if a.handling_status == "pending")
+    closed_anomaly_count = sum(1 for a in all_anomalies if a.is_closed)
     
     return {
         "today_pending": today_pending,
@@ -40,7 +49,10 @@ def get_dashboard_stats(db: Session = Depends(get_db)):
         "today_completed": today_completed,
         "total_plans": total_today,
         "completion_rate": round(completion_rate, 2),
-        "missing_ingredient_count": missing_ingredient_count
+        "missing_ingredient_count": missing_ingredient_count,
+        "anomaly_count": anomaly_count,
+        "pending_anomaly_count": pending_anomaly_count,
+        "closed_anomaly_count": closed_anomaly_count
     }
 
 
@@ -163,6 +175,24 @@ def detect_anomalies(db: Session = Depends(get_db)):
             "level": "high",
             "related_ids": [p.id for p in unconfirmed_plans]
         })
+
+    pending_anomaly_count = db.query(models.AnomalyRecord).join(models.MealPlan).filter(
+        models.MealPlan.plan_date >= today - timedelta(days=7),
+        models.MealPlan.is_valid == True,
+        models.AnomalyRecord.handling_status == "pending"
+    ).count()
+    if pending_anomaly_count > 0:
+        pending_ids = [r[0] for r in db.query(models.AnomalyRecord.id).join(models.MealPlan).filter(
+            models.MealPlan.plan_date >= today - timedelta(days=7),
+            models.MealPlan.is_valid == True,
+            models.AnomalyRecord.handling_status == "pending"
+        ).limit(10).all()]
+        anomalies.append({
+            "type": "异常待处理",
+            "description": f"近7天有 {pending_anomaly_count} 条异常记录待处理，请及时跟进",
+            "level": "high" if pending_anomaly_count >= 5 else "medium",
+            "related_ids": pending_ids
+        })
     
     staff_load = Counter()
     for p in plans:
@@ -187,3 +217,58 @@ def detect_anomalies(db: Session = Depends(get_db)):
             })
     
     return anomalies
+
+
+@router.get("/anomaly-meal-distribution", response_model=List[schemas.AnomalyMealDistribution])
+def get_anomaly_meal_distribution(days: int = 7, db: Session = Depends(get_db)):
+    today = date.today()
+    start_date = today - timedelta(days=days)
+
+    records = db.query(models.AnomalyRecord).join(models.MealPlan).filter(
+        models.MealPlan.plan_date >= start_date,
+        models.MealPlan.is_valid == True
+    ).all()
+
+    meal_counter = Counter()
+    meal_name_map = {}
+    for record in records:
+        if record.meal_plan and record.meal_plan.meal:
+            meal_id = record.meal_plan.meal.id
+            meal_counter[meal_id] += 1
+            meal_name_map[meal_id] = record.meal_plan.meal.name
+
+    result = [
+        {"meal_id": meal_id, "meal_name": meal_name_map[meal_id], "count": count}
+        for meal_id, count in meal_counter.most_common(10)
+    ]
+
+    return result
+
+
+@router.get("/anomaly-type-distribution", response_model=List[schemas.AnomalyTypeDistribution])
+def get_anomaly_type_distribution(days: int = 7, db: Session = Depends(get_db)):
+    today = date.today()
+    start_date = today - timedelta(days=days)
+
+    records = db.query(models.AnomalyRecord).join(models.MealPlan).filter(
+        models.MealPlan.plan_date >= start_date,
+        models.MealPlan.is_valid == True
+    ).all()
+
+    ANOMALY_TYPES = {
+        "missing_ingredient": "缺料异常",
+        "quantity_deviation": "实做数量偏差",
+        "ingredient_replacement": "替换食材",
+        "review_failed": "复核不通过"
+    }
+
+    type_counter = Counter()
+    for record in records:
+        type_counter[record.anomaly_type] += 1
+
+    result = [
+        {"anomaly_type": ANOMALY_TYPES.get(at, at), "count": count}
+        for at, count in type_counter.most_common()
+    ]
+
+    return result

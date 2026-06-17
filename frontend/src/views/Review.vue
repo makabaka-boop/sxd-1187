@@ -104,6 +104,13 @@
             </span>
           </template>
         </el-table-column>
+        <el-table-column label="异常状态" width="120">
+          <template #default="{ row }">
+            <el-tag :type="ANOMALY_STATUS_MAP[row.anomaly_status]?.tagType || 'info'" size="small">
+              {{ ANOMALY_STATUS_MAP[row.anomaly_status]?.label || '无异常' }}
+            </el-tag>
+          </template>
+        </el-table-column>
         <el-table-column label="备餐人员" width="100">
           <template #default="{ row }">
             {{ row.preparer?.name || '-' }}
@@ -115,8 +122,17 @@
           </template>
         </el-table-column>
         <el-table-column prop="prepared_at" label="备料完成时间" width="180" />
-        <el-table-column label="操作" width="280" fixed="right">
+        <el-table-column label="操作" width="400" fixed="right">
           <template #default="{ row }">
+            <el-button
+              v-if="row.anomaly_status && row.anomaly_status !== 'none'"
+              type="warning"
+              size="small"
+              @click="handleViewAnomalies(row)"
+            >
+              <el-icon><Warning /></el-icon>
+              异常记录
+            </el-button>
             <el-button 
               v-if="row.status === 'reviewing'"
               type="success" 
@@ -195,12 +211,70 @@
             {{ STATUS_MAP[currentPlan.status]?.label }}
           </span>
         </el-descriptions-item>
+        <el-descriptions-item label="异常状态">
+          <el-tag :type="ANOMALY_STATUS_MAP[currentPlan.anomaly_status]?.tagType || 'info'" size="small">
+            {{ ANOMALY_STATUS_MAP[currentPlan.anomaly_status]?.label || '无异常' }}
+          </el-tag>
+        </el-descriptions-item>
         <el-descriptions-item label="备餐人员">{{ currentPlan.preparer?.name }}</el-descriptions-item>
         <el-descriptions-item label="复核人员">{{ currentPlan.reviewer?.name || '-' }}</el-descriptions-item>
         <el-descriptions-item label="备料完成时间">{{ currentPlan.prepared_at || '-' }}</el-descriptions-item>
         <el-descriptions-item label="复核完成时间">{{ currentPlan.reviewed_at || '-' }}</el-descriptions-item>
         <el-descriptions-item label="备注" :span="2">{{ currentPlan.notes || '-' }}</el-descriptions-item>
       </el-descriptions>
+    </el-dialog>
+
+    <el-dialog v-model="anomalyDialogVisible" title="异常记录详情" width="900px">
+      <div v-loading="planAnomaliesLoading">
+        <el-table :data="planAnomalies" border stripe v-if="planAnomalies.length > 0">
+          <el-table-column prop="id" label="异常ID" width="80" />
+          <el-table-column label="异常类型" width="130">
+            <template #default="{ row }">
+              <el-tag :type="row.anomaly_type === 'missing_ingredient' || row.anomaly_type === 'review_failed' ? 'danger' : row.anomaly_type === 'quantity_deviation' ? 'warning' : 'primary'" size="small">
+                {{ ANOMALY_TYPE_MAP[row.anomaly_type]?.label || row.anomaly_type }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="严重程度" width="90">
+            <template #default="{ row }">
+              <el-tag :type="SEVERITY_MAP[row.severity]?.tagType || 'info'" size="small">
+                {{ SEVERITY_MAP[row.severity]?.label || '中' }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column label="处理状态" width="90">
+            <template #default="{ row }">
+              <el-tag :type="HANDLING_STATUS_MAP[row.handling_status]?.tagType || 'info'" size="small">
+                {{ HANDLING_STATUS_MAP[row.handling_status]?.label || row.handling_status }}
+              </el-tag>
+            </template>
+          </el-table-column>
+          <el-table-column prop="plan_quantity" label="计划数量" width="90" />
+          <el-table-column prop="actual_quantity" label="实际数量" width="90" />
+          <el-table-column prop="final_quantity" label="最终数量" width="90" />
+          <el-table-column label="异常原因" min-width="180" show-overflow-tooltip>
+            <template #default="{ row }">
+              {{ row.anomaly_reason }}
+            </template>
+          </el-table-column>
+          <el-table-column label="处理说明" min-width="150" show-overflow-tooltip>
+            <template #default="{ row }">
+              {{ row.handling_notes || '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="复核判定" min-width="150" show-overflow-tooltip>
+            <template #default="{ row }">
+              {{ row.review_verdict || '-' }}
+            </template>
+          </el-table-column>
+          <el-table-column label="创建时间" width="160">
+            <template #default="{ row }">
+              {{ row.created_at }}
+            </template>
+          </el-table-column>
+        </el-table>
+        <el-empty v-else description="该计划暂无异常记录" />
+      </div>
     </el-dialog>
   </div>
 </template>
@@ -209,7 +283,7 @@
 import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api'
-import { STATUS_MAP } from '@/utils/constants'
+import { STATUS_MAP, ANOMALY_STATUS_MAP, ANOMALY_TYPE_MAP, HANDLING_STATUS_MAP, SEVERITY_MAP } from '@/utils/constants'
 import { useAuthStore } from '@/stores/auth'
 
 const authStore = useAuthStore()
@@ -221,6 +295,9 @@ const stores = ref([])
 const timeSlots = ref([])
 const reviewDialogVisible = ref(false)
 const detailDialogVisible = ref(false)
+const anomalyDialogVisible = ref(false)
+const planAnomalies = ref([])
+const planAnomaliesLoading = ref(false)
 const currentPlanId = ref(null)
 const currentPlan = ref(null)
 const taskTypeFilter = ref('all')
@@ -309,8 +386,19 @@ const handleReview = async (row, isApproved) => {
 
 const submitReview = async () => {
   try {
-    await api.reviewPlan(currentPlanId.value, reviewForm)
-    ElMessage.success(reviewForm.is_approved ? '复核通过' : '已退回')
+    const result = await api.reviewPlan(currentPlanId.value, reviewForm)
+    let msg = reviewForm.is_approved ? '复核通过' : '已退回'
+    const extraMsgs = []
+    if (result.anomalies_closed && result.anomalies_closed.length > 0) {
+      extraMsgs.push(`已自动归档 ${result.anomalies_closed.length} 条异常记录`)
+    }
+    if (result.anomalies_created && result.anomalies_created.length > 0) {
+      extraMsgs.push(`创建了 ${result.anomalies_created.length} 条复核异常记录`)
+    }
+    if (extraMsgs.length > 0) {
+      msg += `，${extraMsgs.join('，')}`
+    }
+    ElMessage.success(msg)
     reviewDialogVisible.value = false
     loadData()
   } catch (error) {
@@ -333,6 +421,19 @@ const handleComplete = async (row) => {
 const handleViewDetail = async (row) => {
   currentPlan.value = await api.getMealPlan(row.id)
   detailDialogVisible.value = true
+}
+
+const handleViewAnomalies = async (row) => {
+  planAnomaliesLoading.value = true
+  anomalyDialogVisible.value = true
+  try {
+    planAnomalies.value = await api.getAnomalyRecords({ meal_plan_id: row.id })
+  } catch (error) {
+    ElMessage.error('加载异常记录失败')
+    planAnomalies.value = []
+  } finally {
+    planAnomaliesLoading.value = false
+  }
 }
 
 onMounted(() => {

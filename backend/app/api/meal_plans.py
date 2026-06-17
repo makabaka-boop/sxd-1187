@@ -37,6 +37,8 @@ def get_meal_plans(
     reviewer_id: Optional[int] = None,
     status: Optional[str] = None,
     statuses: Optional[str] = None,
+    anomaly_status: Optional[str] = None,
+    has_anomaly: Optional[bool] = None,
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     my_preparation: bool = False,
@@ -105,6 +107,13 @@ def get_meal_plans(
         query = query.filter(models.MealPlan.reviewer_id == reviewer_id)
     if status:
         query = query.filter(models.MealPlan.status == status)
+    if anomaly_status:
+        query = query.filter(models.MealPlan.anomaly_status == anomaly_status)
+    if has_anomaly is not None:
+        if has_anomaly:
+            query = query.filter(models.MealPlan.anomaly_status != "none")
+        else:
+            query = query.filter(models.MealPlan.anomaly_status == "none")
     if start_date:
         query = query.filter(models.MealPlan.plan_date >= start_date)
     if end_date:
@@ -245,6 +254,99 @@ def start_preparation(
     return {"message": "已开始备料", "status": db_plan.status}
 
 
+def auto_create_anomalies_from_preparation(db: Session, plan_id: int, plan: models.MealPlan,
+                                            record: schemas.PreparationRecordCreate, staff_id: int):
+    anomaly_records = []
+
+    if record.missing_ingredients and record.missing_ingredients.strip():
+        severity = "high" if len(record.missing_ingredients.split(",")) >= 3 else "medium"
+        anomaly = models.AnomalyRecord(
+            meal_plan_id=plan_id,
+            anomaly_type="missing_ingredient",
+            severity=severity,
+            reported_by=staff_id,
+            plan_quantity=plan.quantity,
+            actual_quantity=record.actual_quantity,
+            missing_ingredients=record.missing_ingredients,
+            anomaly_reason=f"备料过程中发现缺料: {record.missing_ingredients}",
+            handling_notes=record.replacement_notes if record.replacement_notes else None,
+            handling_status="processing" if record.replacement_confirmed else "pending",
+            handled_at=datetime.now() if record.replacement_confirmed else None,
+            handled_by=staff_id if record.replacement_confirmed else None,
+            is_closed=False,
+            created_at=datetime.now()
+        )
+        db.add(anomaly)
+        anomaly_records.append(anomaly)
+
+    if record.actual_quantity is not None and plan.quantity is not None and record.actual_quantity != plan.quantity:
+        diff = abs(record.actual_quantity - plan.quantity)
+        ratio = diff / plan.quantity if plan.quantity > 0 else 1
+        severity = "high" if ratio >= 0.3 else "medium" if ratio >= 0.1 else "low"
+        anomaly = models.AnomalyRecord(
+            meal_plan_id=plan_id,
+            anomaly_type="quantity_deviation",
+            severity=severity,
+            reported_by=staff_id,
+            plan_quantity=plan.quantity,
+            actual_quantity=record.actual_quantity,
+            anomaly_reason=f"实做数量偏差: 计划{plan.quantity}份，实际{record.actual_quantity}份(偏差{round(ratio*100, 1)}%)",
+            handling_status="processing",
+            handled_at=datetime.now(),
+            handled_by=staff_id,
+            is_closed=False,
+            created_at=datetime.now()
+        )
+        db.add(anomaly)
+        anomaly_records.append(anomaly)
+
+    if record.replacement_notes and record.replacement_notes.strip() and not (
+        record.missing_ingredients and record.missing_ingredients.strip()
+    ):
+        anomaly = models.AnomalyRecord(
+            meal_plan_id=plan_id,
+            anomaly_type="ingredient_replacement",
+            severity="medium",
+            reported_by=staff_id,
+            plan_quantity=plan.quantity,
+            actual_quantity=record.actual_quantity,
+            anomaly_reason=f"食材替换: {record.replacement_notes}",
+            handling_notes=record.replacement_notes,
+            handling_status="processing" if record.replacement_confirmed else "pending",
+            handled_at=datetime.now() if record.replacement_confirmed else None,
+            handled_by=staff_id if record.replacement_confirmed else None,
+            is_closed=False,
+            created_at=datetime.now()
+        )
+        db.add(anomaly)
+        anomaly_records.append(anomaly)
+
+    return anomaly_records
+
+
+def update_plan_anomaly_status(db: Session, meal_plan_id: int):
+    records = db.query(models.AnomalyRecord).filter(
+        models.AnomalyRecord.meal_plan_id == meal_plan_id
+    ).all()
+
+    plan = db.query(models.MealPlan).filter(models.MealPlan.id == meal_plan_id).first()
+    if not plan:
+        return
+
+    if not records:
+        plan.anomaly_status = "none"
+    else:
+        all_closed = all(r.is_closed for r in records)
+        has_pending = any(r.handling_status == "pending" for r in records)
+        if all_closed:
+            plan.anomaly_status = "all_closed"
+        elif has_pending:
+            plan.anomaly_status = "has_pending"
+        else:
+            plan.anomaly_status = "processing"
+    db.commit()
+
+
 @router.post("/{plan_id}/finish-prepare")
 def finish_preparation(
     plan_id: int,
@@ -273,9 +375,13 @@ def finish_preparation(
     
     record_data = record.model_dump()
     record_data["meal_plan_id"] = plan_id
-    record_data["preparer_id"] = current_staff.id
+    record_data.pop("preparer_id", None)
     db_record = models.PreparationRecord(**record_data)
     db.add(db_record)
+    
+    anomaly_records = auto_create_anomalies_from_preparation(
+        db, plan_id, db_plan, record, current_staff.id
+    )
     
     if record.missing_ingredients and not record.replacement_confirmed:
         db_plan.status = "replenishment"
@@ -285,8 +391,16 @@ def finish_preparation(
     db_plan.prepared_at = datetime.now()
     db.commit()
     db.refresh(db_plan)
+
+    update_plan_anomaly_status(db, plan_id)
     
-    return {"message": "备料已完成", "status": db_plan.status, "record_id": db_record.id}
+    return {
+        "message": "备料已完成",
+        "status": db_plan.status,
+        "record_id": db_record.id,
+        "anomaly_count": len(anomaly_records),
+        "anomaly_ids": [a.id for a in anomaly_records]
+    }
 
 
 @router.post("/{plan_id}/confirm-replacement")
@@ -358,20 +472,64 @@ def review_plan(
     
     review_data = review.model_dump()
     review_data["meal_plan_id"] = plan_id
-    review_data["reviewer_id"] = current_staff.id
+    review_data.pop("reviewer_id", None)
     db_review = models.ReviewRecord(**review_data)
     db.add(db_review)
+
+    anomaly_ids_closed = []
+    anomaly_ids_created = []
     
     if review.is_approved:
         db_plan.status = "ready"
+
+        existing_anomalies = db.query(models.AnomalyRecord).filter(
+            models.AnomalyRecord.meal_plan_id == plan_id,
+            models.AnomalyRecord.is_closed == False
+        ).all()
+
+        for anomaly in existing_anomalies:
+            if anomaly.handling_status in ["processing", "pending"]:
+                anomaly.is_closed = True
+                anomaly.handling_status = "closed"
+                anomaly.closed_by = current_staff.id
+                anomaly.closed_at = datetime.now()
+                if not anomaly.review_verdict:
+                    anomaly.review_verdict = "复核通过，异常处理有效，确认归档"
+                anomaly.final_quantity = review.final_quantity
+                anomaly_ids_closed.append(anomaly.id)
     else:
         db_plan.status = "replenishment"
+
+        if review.issues_found and review.issues_found.strip():
+            review_anomaly = models.AnomalyRecord(
+                meal_plan_id=plan_id,
+                anomaly_type="review_failed",
+                severity="high",
+                reported_by=current_staff.id,
+                plan_quantity=db_plan.quantity,
+                final_quantity=review.final_quantity,
+                anomaly_reason=f"复核不通过: {review.issues_found}",
+                review_verdict=review.issues_found,
+                handling_status="pending",
+                is_closed=False,
+                created_at=datetime.now()
+            )
+            db.add(review_anomaly)
+            anomaly_ids_created.append(review_anomaly.id)
     
     db_plan.reviewed_at = datetime.now()
     db.commit()
     db.refresh(db_plan)
+
+    update_plan_anomaly_status(db, plan_id)
     
-    return {"message": "复核完成", "status": db_plan.status, "review_id": db_review.id}
+    return {
+        "message": "复核完成",
+        "status": db_plan.status,
+        "review_id": db_review.id,
+        "anomalies_closed": anomaly_ids_closed,
+        "anomalies_created": anomaly_ids_created
+    }
 
 
 @router.post("/{plan_id}/complete")

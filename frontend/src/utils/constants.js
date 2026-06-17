@@ -27,3 +27,43 @@ export const ROLE_OPTIONS = [
   { value: 'preparer', label: '备餐人员' },
   { value: 'reviewer', label: '复核人员' }
 ]
+
+export const ANOMALY_TYPE_MAP = {
+  missing_ingredient: { label: '缺料异常', class: 'anomaly-missing' },
+  quantity_deviation: { label: '实做数量偏差', class: 'anomaly-quantity' },
+  ingredient_replacement: { label: '替换食材', class: 'anomaly-replacement' },
+  review_failed: { label: '复核不通过', class: 'anomaly-review' }
+}
+
+export const ANOMALY_TYPE_OPTIONS = [
+  { value: 'missing_ingredient', label: '缺料异常' },
+  { value: 'quantity_deviation', label: '实做数量偏差' },
+  { value: 'ingredient_replacement', label: '替换食材' },
+  { value: 'review_failed', label: '复核不通过' }
+]
+
+export const ANOMALY_STATUS_MAP = {
+  none: { label: '无异常', class: 'anomaly-none', tagType: 'success' },
+  has_pending: { label: '待处理异常', class: 'anomaly-has-pending', tagType: 'danger' },
+  processing: { label: '处理中异常', class: 'anomaly-processing', tagType: 'warning' },
+  all_closed: { label: '异常已关闭', class: 'anomaly-all-closed', tagType: 'info' }
+}
+
+export const ANOMALY_STATUS_OPTIONS = [
+  { value: 'none', label: '无异常' },
+  { value: 'has_pending', label: '待处理异常' },
+  { value: 'processing', label: '处理中异常' },
+  { value: 'all_closed', label: '异常已关闭' }
+]
+
+export const HANDLING_STATUS_MAP = {
+  pending: { label: '待处理', class: 'handling-pending', tagType: 'danger' },
+  processing: { label: '处理中', class: 'handling-processing', tagType: 'warning' },
+  closed: { label: '已关闭', class: 'handling-closed', tagType: 'success' }
+}
+
+export const SEVERITY_MAP = {
+  low: { label: '低', class: 'severity-low', tagType: 'info' },
+  medium: { label: '中', class: 'severity-medium', tagType: 'warning' },
+  high: { label: '高', class: 'severity-high', tagType: 'danger' }
+}
