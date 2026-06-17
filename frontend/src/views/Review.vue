@@ -45,15 +45,28 @@
 
     <div class="filter-bar">
       <el-form :inline="true" :model="filters" @submit.prevent>
-        <el-form-item label="门店">
+        <el-form-item label="门店" v-if="!isReviewerRole">
           <el-select v-model="filters.store_id" placeholder="请选择门店" clearable style="width: 150px;">
             <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="当前门店" v-if="isReviewerRole && authStore.storeName">
+          <el-tag type="warning" effect="light">{{ authStore.storeName }}</el-tag>
         </el-form-item>
         <el-form-item label="时段">
           <el-select v-model="filters.time_slot_id" placeholder="请选择时段" clearable style="width: 150px;">
             <el-option v-for="slot in timeSlots" :key="slot.id" :label="slot.name" :value="slot.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="任务类型" v-if="isReviewerRole">
+          <el-radio-group v-model="taskTypeFilter" @change="handleTaskTypeChange">
+            <el-radio-button value="all">全部任务</el-radio-button>
+            <el-radio-button value="reviewing">待复核</el-radio-button>
+            <el-radio-button value="ready">可出品</el-radio-button>
+          </el-radio-group>
+        </el-form-item>
+        <el-form-item label="我的复核" v-if="isReviewerRole">
+          <el-switch v-model="onlyMine" @change="loadData" active-text="只看我处理" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="loadData">
@@ -68,7 +81,7 @@
       <el-table :data="tableData" border stripe v-loading="loading">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="plan_date" label="计划日期" width="120" />
-        <el-table-column label="门店" width="140">
+        <el-table-column label="门店" width="140" v-if="!isReviewerRole">
           <template #default="{ row }">
             {{ row.store?.name }}
           </template>
@@ -94,6 +107,11 @@
         <el-table-column label="备餐人员" width="100">
           <template #default="{ row }">
             {{ row.preparer?.name || '-' }}
+          </template>
+        </el-table-column>
+        <el-table-column label="复核人员" width="100" v-if="!isReviewerRole">
+          <template #default="{ row }">
+            {{ row.reviewer?.name || '-' }}
           </template>
         </el-table-column>
         <el-table-column prop="prepared_at" label="备料完成时间" width="180" />
@@ -192,6 +210,10 @@ import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api'
 import { STATUS_MAP } from '@/utils/constants'
+import { useAuthStore } from '@/stores/auth'
+
+const authStore = useAuthStore()
+const isReviewerRole = computed(() => authStore.role === 'reviewer')
 
 const loading = ref(false)
 const tableData = ref([])
@@ -201,11 +223,13 @@ const reviewDialogVisible = ref(false)
 const detailDialogVisible = ref(false)
 const currentPlanId = ref(null)
 const currentPlan = ref(null)
+const taskTypeFilter = ref('all')
+const onlyMine = ref(false)
 
 const filters = reactive({
   store_id: null,
   time_slot_id: null,
-  status: 'reviewing'
+  status: null
 })
 
 const reviewForm = reactive({
@@ -225,6 +249,15 @@ const stats = computed(() => {
   }
 })
 
+const handleTaskTypeChange = (val) => {
+  if (val === 'all') {
+    filters.status = null
+  } else {
+    filters.status = val
+  }
+  loadData()
+}
+
 const loadOptions = async () => {
   const [storesRes, slotsRes] = await Promise.all([
     api.getStores(),
@@ -237,11 +270,34 @@ const loadOptions = async () => {
 const loadData = async () => {
   loading.value = true
   try {
+    const params = { ...filters }
+    if (isReviewerRole.value) {
+      if (authStore.storeId) {
+        params.store_id = authStore.storeId
+      }
+      if (!filters.status) {
+        params.statuses = ['reviewing', 'replenishment', 'ready', 'completed'].join(',')
+      }
+    } else {
+      params.status = filters.status || undefined
+    }
     const res = await api.getMealPlans({
-      ...filters,
+      ...params,
       status: undefined
     })
-    tableData.value = res.filter(d => ['reviewing', 'replenishment', 'ready', 'completed'].includes(d.status))
+    let data = res
+    if (isReviewerRole.value) {
+      data = data.filter(d => ['reviewing', 'replenishment', 'ready', 'completed'].includes(d.status))
+    }
+    if (onlyMine.value && authStore.user?.staff?.id) {
+      const myId = authStore.user.staff.id
+      data = data.filter(d => 
+        d.reviewer_id === myId || 
+        d.status === 'reviewing' || 
+        d.status === 'ready'
+      )
+    }
+    tableData.value = data
   } catch (error) {
     ElMessage.error('加载数据失败')
   } finally {
@@ -290,6 +346,9 @@ const handleViewDetail = async (row) => {
 
 onMounted(() => {
   loadOptions()
+  if (isReviewerRole.value && authStore.storeId) {
+    filters.store_id = authStore.storeId
+  }
   loadData()
 })
 </script>

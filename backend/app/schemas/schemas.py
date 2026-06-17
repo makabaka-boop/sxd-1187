@@ -204,3 +204,20 @@ class AnomalyDetection(BaseModel):
     description: str
     level: str
     related_ids: List[int]
+
+
+class LoginRequest(BaseModel):
+    staff_id: int
+
+
+class StaffWithStore(Staff):
+    store: Optional[Store] = None
+
+    class Config:
+        from_attributes = True
+
+
+class LoginResponse(BaseModel):
+    token: str
+    staff: StaffWithStore
+    role_name: str

@@ -5,15 +5,37 @@ const request = axios.create({
   timeout: 10000
 })
 
+request.interceptors.request.use(
+  config => {
+    const token = localStorage.getItem('auth_token')
+    if (token) {
+      config.headers.Authorization = `Bearer ${token}`
+    }
+    return config
+  },
+  error => Promise.reject(error)
+)
+
 request.interceptors.response.use(
   response => response.data,
   error => {
     console.error('API Error:', error)
+    if (error.response?.status === 401) {
+      localStorage.removeItem('auth_token')
+      localStorage.removeItem('auth_user')
+      if (window.location.pathname !== '/login') {
+        window.location.href = '/login'
+      }
+    }
     return Promise.reject(error)
   }
 )
 
 export const api = {
+  login: (staffId) => request.post('/auth/login', { staff_id: staffId }),
+  logout: () => request.post('/auth/logout'),
+  getMe: () => request.get('/auth/me'),
+  getStaffList: () => request.get('/auth/staff/list'),
   health: () => request.get('/health'),
   
   getStores: () => request.get('/stores'),

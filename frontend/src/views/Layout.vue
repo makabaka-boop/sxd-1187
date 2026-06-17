@@ -12,23 +12,23 @@
         text-color="#fff"
         active-text-color="#409EFF"
       >
-        <el-menu-item index="/dashboard">
+        <el-menu-item index="/dashboard" v-if="authStore.visibleMenus.includes('dashboard')">
           <el-icon><Odometer /></el-icon>
           <span>首页看板</span>
         </el-menu-item>
-        <el-menu-item index="/meal-plans">
+        <el-menu-item index="/meal-plans" v-if="authStore.visibleMenus.includes('meal-plans')">
           <el-icon><List /></el-icon>
           <span>备餐计划</span>
         </el-menu-item>
-        <el-menu-item index="/preparation">
+        <el-menu-item index="/preparation" v-if="authStore.visibleMenus.includes('preparation')">
           <el-icon><Food /></el-icon>
           <span>备餐操作</span>
         </el-menu-item>
-        <el-menu-item index="/review">
+        <el-menu-item index="/review" v-if="authStore.visibleMenus.includes('review')">
           <el-icon><Check /></el-icon>
           <span>复核管理</span>
         </el-menu-item>
-        <el-sub-menu index="/admin">
+        <el-sub-menu index="/admin" v-if="authStore.visibleMenus.includes('admin')">
           <template #title>
             <el-icon><Setting /></el-icon>
             <span>系统管理</span>
@@ -66,15 +66,43 @@
           </el-breadcrumb>
         </div>
         <div class="header-right">
-          <el-dropdown>
+          <div class="current-store" v-if="authStore.storeName">
+            <el-icon color="#409EFF"><Shop /></el-icon>
+            <span>{{ authStore.storeName }}</span>
+          </div>
+          <el-dropdown trigger="click" @command="handleUserCommand">
             <span class="user-info">
-              <el-avatar :size="32" icon="UserFilled" />
-              <span class="username">管理员</span>
+              <el-avatar :size="34" :style="{ backgroundColor: roleAvatarBgColor }">
+                {{ authStore.userName ? authStore.userName.charAt(0) : 'U' }}
+              </el-avatar>
+              <div class="user-detail">
+                <div class="username">{{ authStore.userName || '未登录' }}</div>
+                <div class="user-role">
+                  <el-tag size="small" :type="roleTagType" effect="light">
+                    {{ authStore.roleName || '未知角色' }}
+                  </el-tag>
+                </div>
+              </div>
+              <el-icon class="caret-icon"><CaretBottom /></el-icon>
             </span>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item>个人信息</el-dropdown-item>
-                <el-dropdown-item divided>退出登录</el-dropdown-item>
+                <el-dropdown-item disabled>
+                  <el-icon><UserFilled /></el-icon>
+                  当前身份：{{ authStore.roleName }}
+                </el-dropdown-item>
+                <el-dropdown-item disabled v-if="authStore.storeName">
+                  <el-icon><Shop /></el-icon>
+                  所属门店：{{ authStore.storeName }}
+                </el-dropdown-item>
+                <el-dropdown-item divided command="switch">
+                  <el-icon><Switch /></el-icon>
+                  切换身份
+                </el-dropdown-item>
+                <el-dropdown-item command="logout">
+                  <el-icon><SwitchButton /></el-icon>
+                  退出登录
+                </el-dropdown-item>
               </el-dropdown-menu>
             </template>
           </el-dropdown>
@@ -88,10 +116,15 @@
 </template>
 
 <script setup>
-import { computed } from 'vue'
-import { useRoute } from 'vue-router'
+import { computed, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { useAuthStore } from '@/stores/auth'
 
 const route = useRoute()
+const router = useRouter()
+const authStore = useAuthStore()
+
 const activeMenu = computed(() => route.path)
 
 const breadcrumbs = computed(() => {
@@ -100,6 +133,47 @@ const breadcrumbs = computed(() => {
     path: item.path,
     title: item.meta.title
   }))
+})
+
+const roleAvatarBgColor = computed(() => {
+  const colors = { admin: '#409EFF', preparer: '#67c23a', reviewer: '#e6a23c' }
+  return colors[authStore.role] || '#909399'
+})
+
+const roleTagType = computed(() => {
+  const types = { admin: 'primary', preparer: 'success', reviewer: 'warning' }
+  return types[authStore.role] || 'info'
+})
+
+const handleUserCommand = async (command) => {
+  if (command === 'logout') {
+    ElMessageBox.confirm('确定要退出当前登录吗？', '提示', {
+      confirmButtonText: '退出',
+      cancelButtonText: '取消',
+      type: 'warning'
+    }).then(async () => {
+      await authStore.logout()
+      ElMessage.success('已退出登录')
+      router.push('/login')
+    }).catch(() => {})
+  } else if (command === 'switch') {
+    ElMessageBox.confirm('切换身份将退出当前登录，确定继续吗？', '切换身份', {
+      confirmButtonText: '确定',
+      cancelButtonText: '取消',
+      type: 'info'
+    }).then(async () => {
+      await authStore.logout()
+      router.push('/login')
+    }).catch(() => {})
+  }
+}
+
+onMounted(() => {
+  if (authStore.isLoggedIn) {
+    authStore.fetchMe().catch(() => {
+      router.push('/login')
+    })
+  }
 })
 </script>
 
@@ -142,15 +216,55 @@ const breadcrumbs = computed(() => {
   box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
 }
 
+.header-right {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+
+.current-store {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  background: #ecf5ff;
+  border-radius: 20px;
+  font-size: 13px;
+  color: #409EFF;
+  font-weight: 500;
+}
+
 .user-info {
   display: flex;
   align-items: center;
   gap: 10px;
   cursor: pointer;
+  padding: 4px 8px;
+  border-radius: 8px;
+  transition: background 0.2s;
+}
+
+.user-info:hover {
+  background: #f5f7fa;
+}
+
+.user-detail {
+  text-align: right;
+  line-height: 1.3;
 }
 
 .username {
   color: #303133;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.user-role {
+  margin-top: 2px;
+}
+
+.caret-icon {
+  color: #909399;
 }
 
 .main-content {

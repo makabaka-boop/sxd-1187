@@ -8,24 +8,75 @@
       </el-button>
     </div>
 
+    <el-row :gutter="20" style="margin-bottom: 20px;">
+      <el-col :span="6">
+        <div class="dashboard-card">
+          <div class="card-header">
+            <span class="card-title">待备料</span>
+          </div>
+          <div class="card-value" style="color: #f56c6c;">{{ stats.pending }}</div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="dashboard-card">
+          <div class="card-header">
+            <span class="card-title">备料中</span>
+          </div>
+          <div class="card-value" style="color: #e6a23c;">{{ stats.preparing }}</div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="dashboard-card">
+          <div class="card-header">
+            <span class="card-title">需补配</span>
+          </div>
+          <div class="card-value" style="color: #f56c6c;">{{ stats.replenishment }}</div>
+        </div>
+      </el-col>
+      <el-col :span="6">
+        <div class="dashboard-card">
+          <div class="card-header">
+            <span class="card-title">今日已完成</span>
+          </div>
+          <div class="card-value" style="color: #67c23a;">{{ stats.done }}</div>
+        </div>
+      </el-col>
+    </el-row>
+
     <div class="filter-bar">
       <el-form :inline="true" :model="filters" @submit.prevent>
-        <el-form-item label="门店">
+        <el-form-item label="门店" v-if="!isPreparerRole">
           <el-select v-model="filters.store_id" placeholder="请选择门店" clearable style="width: 150px;">
             <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="当前门店" v-if="isPreparerRole && authStore.storeName">
+          <el-tag type="primary" effect="light">{{ authStore.storeName }}</el-tag>
         </el-form-item>
         <el-form-item label="时段">
           <el-select v-model="filters.time_slot_id" placeholder="请选择时段" clearable style="width: 150px;">
             <el-option v-for="slot in timeSlots" :key="slot.id" :label="slot.name" :value="slot.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="状态">
-          <el-select v-model="filters.status" placeholder="请选择状态" clearable style="width: 150px;">
+        <el-form-item label="状态" v-if="isPreparerRole">
+          <el-select v-model="statusFilter" placeholder="全部任务" clearable style="width: 150px;" @change="handleStatusFilterChange">
             <el-option label="待备料" value="pending" />
             <el-option label="备料中" value="preparing" />
             <el-option label="需补配" value="replenishment" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="状态" v-else>
+          <el-select v-model="filters.status" placeholder="请选择状态" clearable style="width: 150px;">
+            <el-option label="待备料" value="pending" />
+            <el-option label="备料中" value="preparing" />
+            <el-option label="需补配" value="replenishment" />
+            <el-option label="待复核" value="reviewing" />
+            <el-option label="可出品" value="ready" />
+            <el-option label="已结束" value="completed" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="我的任务" v-if="isPreparerRole">
+          <el-switch v-model="onlyMine" @change="loadData" active-text="只看我负责" />
         </el-form-item>
         <el-form-item>
           <el-button type="primary" @click="loadData">
@@ -40,7 +91,7 @@
       <el-table :data="tableData" border stripe v-loading="loading">
         <el-table-column prop="id" label="ID" width="80" />
         <el-table-column prop="plan_date" label="计划日期" width="120" />
-        <el-table-column label="门店" width="140">
+        <el-table-column label="门店" width="140" v-if="!isPreparerRole">
           <template #default="{ row }">
             {{ row.store?.name }}
           </template>
@@ -138,10 +189,14 @@
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api'
 import { STATUS_MAP } from '@/utils/constants'
+import { useAuthStore } from '@/stores/auth'
+
+const authStore = useAuthStore()
+const isPreparerRole = computed(() => authStore.role === 'preparer')
 
 const loading = ref(false)
 const tableData = ref([])
@@ -149,11 +204,13 @@ const stores = ref([])
 const timeSlots = ref([])
 const finishDialogVisible = ref(false)
 const currentPlanId = ref(null)
+const statusFilter = ref('')
+const onlyMine = ref(false)
 
 const filters = reactive({
   store_id: null,
   time_slot_id: null,
-  status: 'pending'
+  status: null
 })
 
 const prepForm = reactive({
@@ -163,6 +220,21 @@ const prepForm = reactive({
   replacement_notes: '',
   replacement_confirmed: false
 })
+
+const stats = computed(() => {
+  const data = tableData.value
+  return {
+    pending: data.filter(d => d.status === 'pending').length,
+    preparing: data.filter(d => d.status === 'preparing').length,
+    replenishment: data.filter(d => d.status === 'replenishment').length,
+    done: data.filter(d => ['reviewing', 'ready', 'completed'].includes(d.status)).length
+  }
+})
+
+const handleStatusFilterChange = (val) => {
+  filters.status = val || null
+  loadData()
+}
 
 const loadOptions = async () => {
   const [storesRes, slotsRes] = await Promise.all([
@@ -176,8 +248,22 @@ const loadOptions = async () => {
 const loadData = async () => {
   loading.value = true
   try {
-    const res = await api.getMealPlans(filters)
-    tableData.value = res
+    const params = { ...filters }
+    if (isPreparerRole.value) {
+      if (authStore.storeId) {
+        params.store_id = authStore.storeId
+      }
+      if (!filters.status) {
+        params.statuses = ['pending', 'preparing', 'replenishment'].join(',')
+      }
+    }
+    const res = await api.getMealPlans(params)
+    let data = res
+    if (onlyMine.value && authStore.user?.staff?.id) {
+      const myId = authStore.user.staff.id
+      data = data.filter(d => d.preparer_id === myId || d.status === 'pending' || d.status === 'replenishment')
+    }
+    tableData.value = data
   } catch (error) {
     ElMessage.error('加载数据失败')
   } finally {
@@ -232,6 +318,9 @@ const handleConfirmReplacement = async (row) => {
 
 onMounted(() => {
   loadOptions()
+  if (isPreparerRole.value && authStore.storeId) {
+    filters.store_id = authStore.storeId
+  }
   loadData()
 })
 </script>

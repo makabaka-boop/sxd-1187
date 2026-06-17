@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Header
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import date, datetime
 from ..database import get_db
 from ..models import models
 from ..schemas import schemas
+from .auth import get_current_staff
 
 router = APIRouter(prefix="/meal-plans", tags=["备餐计划管理"])
 
@@ -24,7 +25,9 @@ def get_meal_plans(
     meal_id: Optional[int] = None,
     time_slot_id: Optional[int] = None,
     preparer_id: Optional[int] = None,
+    reviewer_id: Optional[int] = None,
     status: Optional[str] = None,
+    statuses: Optional[str] = None,
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     skip: int = 0,
@@ -41,8 +44,14 @@ def get_meal_plans(
         query = query.filter(models.MealPlan.time_slot_id == time_slot_id)
     if preparer_id:
         query = query.filter(models.MealPlan.preparer_id == preparer_id)
+    if reviewer_id:
+        query = query.filter(models.MealPlan.reviewer_id == reviewer_id)
     if status:
         query = query.filter(models.MealPlan.status == status)
+    if statuses:
+        status_list = [s.strip() for s in statuses.split(',') if s.strip()]
+        if status_list:
+            query = query.filter(models.MealPlan.status.in_(status_list))
     if start_date:
         query = query.filter(models.MealPlan.plan_date >= start_date)
     if end_date:
@@ -138,7 +147,11 @@ def update_meal_plan(plan_id: int, plan_update: schemas.MealPlanUpdate, db: Sess
 
 
 @router.post("/{plan_id}/start-prepare")
-def start_preparation(plan_id: int, db: Session = Depends(get_db)):
+def start_preparation(
+    plan_id: int,
+    db: Session = Depends(get_db),
+    authorization: str = Header(None)
+):
     db_plan = db.query(models.MealPlan).filter(
         models.MealPlan.id == plan_id,
         models.MealPlan.is_valid == True
@@ -149,6 +162,16 @@ def start_preparation(plan_id: int, db: Session = Depends(get_db)):
     
     if db_plan.status not in ["pending", "replenishment"]:
         raise HTTPException(status_code=400, detail="当前状态不允许开始备料")
+    
+    current_staff = None
+    if authorization:
+        try:
+            current_staff = get_current_staff(authorization=authorization, db=db)
+        except:
+            pass
+    
+    if current_staff and current_staff.role in ["preparer", "admin"]:
+        db_plan.preparer_id = current_staff.id
     
     db_plan.status = "preparing"
     db.commit()
@@ -221,7 +244,8 @@ def confirm_replacement(plan_id: int, db: Session = Depends(get_db)):
 def review_plan(
     plan_id: int,
     review: schemas.ReviewRecordCreate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    authorization: str = Header(None)
 ):
     db_plan = db.query(models.MealPlan).filter(
         models.MealPlan.id == plan_id,
@@ -233,6 +257,16 @@ def review_plan(
     
     if db_plan.status != "reviewing":
         raise HTTPException(status_code=400, detail="当前状态不允许复核")
+    
+    current_staff = None
+    if authorization:
+        try:
+            current_staff = get_current_staff(authorization=authorization, db=db)
+        except:
+            pass
+    
+    if current_staff and current_staff.role in ["reviewer", "admin"]:
+        db_plan.reviewer_id = current_staff.id
     
     review_data = review.model_dump()
     review_data["meal_plan_id"] = plan_id

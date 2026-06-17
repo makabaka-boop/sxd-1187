@@ -7,7 +7,7 @@
           <el-icon><Download /></el-icon>
           导出计划
         </el-button>
-        <el-button type="primary" @click="handleAdd">
+        <el-button v-if="isAdmin" type="primary" @click="handleAdd">
           <el-icon><Plus /></el-icon>
           新建计划
         </el-button>
@@ -16,10 +16,13 @@
 
     <div class="filter-bar">
       <el-form :inline="true" :model="filters" @submit.prevent>
-        <el-form-item label="门店">
+        <el-form-item label="门店" v-if="isAdmin">
           <el-select v-model="filters.store_id" placeholder="请选择门店" clearable style="width: 150px;">
             <el-option v-for="store in stores" :key="store.id" :label="store.name" :value="store.id" />
           </el-select>
+        </el-form-item>
+        <el-form-item label="当前门店" v-if="!isAdmin && authStore.storeName">
+          <el-tag type="primary" effect="light">{{ authStore.storeName }}</el-tag>
         </el-form-item>
         <el-form-item label="餐品">
           <el-select v-model="filters.meal_id" placeholder="请选择餐品" clearable style="width: 150px;">
@@ -31,9 +34,14 @@
             <el-option v-for="slot in timeSlots" :key="slot.id" :label="slot.name" :value="slot.id" />
           </el-select>
         </el-form-item>
-        <el-form-item label="人员">
+        <el-form-item label="备餐人员">
           <el-select v-model="filters.preparer_id" placeholder="请选择人员" clearable style="width: 150px;">
             <el-option v-for="staff in preparers" :key="staff.id" :label="staff.name" :value="staff.id" />
+          </el-select>
+        </el-form-item>
+        <el-form-item label="复核人员" v-if="isAdmin">
+          <el-select v-model="filters.reviewer_id" placeholder="请选择人员" clearable style="width: 150px;">
+            <el-option v-for="staff in reviewers" :key="staff.id" :label="staff.name" :value="staff.id" />
           </el-select>
         </el-form-item>
         <el-form-item label="状态">
@@ -102,10 +110,15 @@
           </template>
         </el-table-column>
         <el-table-column prop="notes" label="备注" min-width="150" show-overflow-tooltip />
-        <el-table-column label="操作" width="180" fixed="right">
+        <el-table-column label="操作" width="180" fixed="right" v-if="isAdmin">
           <template #default="{ row }">
             <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
             <el-button type="danger" size="small" link @click="handleDelete(row)">删除</el-button>
+          </template>
+        </el-table-column>
+        <el-table-column label="操作" width="120" fixed="right" v-else>
+          <template #default="{ row }">
+            <el-button type="primary" size="small" link @click="handleViewDetail(row)">查看</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -148,14 +161,39 @@
         <el-button type="primary" @click="submitForm">确定</el-button>
       </template>
     </el-dialog>
+
+    <el-dialog v-model="detailDialogVisible" title="计划详情" width="600px">
+      <el-descriptions :column="2" border v-if="currentPlan">
+        <el-descriptions-item label="计划ID">{{ currentPlan.id }}</el-descriptions-item>
+        <el-descriptions-item label="计划日期">{{ currentPlan.plan_date }}</el-descriptions-item>
+        <el-descriptions-item label="门店">{{ currentPlan.store?.name }}</el-descriptions-item>
+        <el-descriptions-item label="餐品">{{ currentPlan.meal?.name }}</el-descriptions-item>
+        <el-descriptions-item label="时段">{{ currentPlan.time_slot?.name }}</el-descriptions-item>
+        <el-descriptions-item label="计划数量">{{ currentPlan.quantity }}</el-descriptions-item>
+        <el-descriptions-item label="状态">
+          <span :class="['status-tag', STATUS_MAP[currentPlan.status]?.class]">
+            {{ STATUS_MAP[currentPlan.status]?.label }}
+          </span>
+        </el-descriptions-item>
+        <el-descriptions-item label="备餐人员">{{ currentPlan.preparer?.name || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="复核人员">{{ currentPlan.reviewer?.name || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="备料完成时间">{{ currentPlan.prepared_at || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="复核完成时间">{{ currentPlan.reviewed_at || '-' }}</el-descriptions-item>
+        <el-descriptions-item label="备注" :span="2">{{ currentPlan.notes || '-' }}</el-descriptions-item>
+      </el-descriptions>
+    </el-dialog>
   </div>
 </template>
 
 <script setup>
-import { ref, reactive, onMounted } from 'vue'
+import { ref, reactive, onMounted, computed } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api'
 import { STATUS_MAP, STATUS_OPTIONS } from '@/utils/constants'
+import { useAuthStore } from '@/stores/auth'
+
+const authStore = useAuthStore()
+const isAdmin = computed(() => authStore.role === 'admin')
 
 const loading = ref(false)
 const tableData = ref([])
@@ -163,16 +201,20 @@ const stores = ref([])
 const meals = ref([])
 const timeSlots = ref([])
 const preparers = ref([])
+const reviewers = ref([])
 const dialogVisible = ref(false)
+const detailDialogVisible = ref(false)
 const isEdit = ref(false)
 const formRef = ref(null)
 const dateRange = ref([])
+const currentPlan = ref(null)
 
 const filters = reactive({
   store_id: null,
   meal_id: null,
   time_slot_id: null,
   preparer_id: null,
+  reviewer_id: null,
   status: null
 })
 
@@ -196,22 +238,27 @@ const rules = {
 }
 
 const loadOptions = async () => {
-  const [storesRes, mealsRes, slotsRes, staffRes] = await Promise.all([
+  const [storesRes, mealsRes, slotsRes, preparersRes, reviewersRes] = await Promise.all([
     api.getStores(),
     api.getMeals(),
     api.getTimeSlots(),
-    api.getStaff({ role: 'preparer' })
+    api.getStaff({ role: 'preparer' }),
+    api.getStaff({ role: 'reviewer' })
   ])
   stores.value = storesRes.filter(s => s.is_active)
   meals.value = mealsRes.filter(m => m.is_active)
   timeSlots.value = slotsRes.filter(s => s.is_active)
-  preparers.value = staffRes.filter(s => s.is_active)
+  preparers.value = preparersRes.filter(s => s.is_active)
+  reviewers.value = reviewersRes.filter(s => s.is_active)
 }
 
 const loadData = async () => {
   loading.value = true
   try {
     const params = { ...filters }
+    if (!isAdmin.value && authStore.storeId) {
+      params.store_id = authStore.storeId
+    }
     if (dateRange.value && dateRange.value.length === 2) {
       params.start_date = dateRange.value[0]
       params.end_date = dateRange.value[1]
@@ -230,6 +277,7 @@ const resetFilters = () => {
   filters.meal_id = null
   filters.time_slot_id = null
   filters.preparer_id = null
+  filters.reviewer_id = null
   filters.status = null
   dateRange.value = []
   loadData()
@@ -254,6 +302,11 @@ const handleEdit = (row) => {
   isEdit.value = true
   Object.assign(form, row)
   dialogVisible.value = true
+}
+
+const handleViewDetail = async (row) => {
+  currentPlan.value = await api.getMealPlan(row.id)
+  detailDialogVisible.value = true
 }
 
 const submitForm = async () => {
@@ -291,6 +344,9 @@ const handleDelete = (row) => {
 
 const handleExport = () => {
   const params = { ...filters }
+  if (!isAdmin.value && authStore.storeId) {
+    params.store_id = authStore.storeId
+  }
   if (dateRange.value && dateRange.value.length === 2) {
     params.start_date = dateRange.value[0]
     params.end_date = dateRange.value[1]
@@ -300,6 +356,9 @@ const handleExport = () => {
 
 onMounted(() => {
   loadOptions()
+  if (!isAdmin.value && authStore.storeId) {
+    filters.store_id = authStore.storeId
+  }
   loadData()
 })
 </script>
