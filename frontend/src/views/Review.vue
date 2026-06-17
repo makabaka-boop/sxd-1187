@@ -281,25 +281,16 @@ const loadData = async () => {
     } else {
       params.status = filters.status || undefined
     }
+    if (onlyMine.value) {
+      params.my_review = true
+    }
     const res = await api.getMealPlans({
       ...params,
       status: undefined
     })
-    let data = res
-    if (isReviewerRole.value) {
-      data = data.filter(d => ['reviewing', 'replenishment', 'ready', 'completed'].includes(d.status))
-    }
-    if (onlyMine.value && authStore.user?.staff?.id) {
-      const myId = authStore.user.staff.id
-      data = data.filter(d => 
-        d.reviewer_id === myId || 
-        d.status === 'reviewing' || 
-        d.status === 'ready'
-      )
-    }
-    tableData.value = data
+    tableData.value = res
   } catch (error) {
-    ElMessage.error('加载数据失败')
+    ElMessage.error(error.response?.data?.detail || '加载数据失败')
   } finally {
     loading.value = false
   }

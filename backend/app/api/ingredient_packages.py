@@ -4,6 +4,7 @@ from typing import List
 from ..database import get_db
 from ..models import models
 from ..schemas import schemas
+from .auth import get_admin_staff
 
 router = APIRouter(prefix="/ingredient-packages", tags=["配料包管理"])
 
@@ -26,7 +27,11 @@ def get_ingredient_package(package_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=schemas.IngredientPackage)
-def create_ingredient_package(package: schemas.IngredientPackageCreate, db: Session = Depends(get_db)):
+def create_ingredient_package(
+    package: schemas.IngredientPackageCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_package = models.IngredientPackage(**package.model_dump())
     db.add(db_package)
     db.commit()
@@ -35,7 +40,12 @@ def create_ingredient_package(package: schemas.IngredientPackageCreate, db: Sess
 
 
 @router.put("/{package_id}", response_model=schemas.IngredientPackage)
-def update_ingredient_package(package_id: int, package: schemas.IngredientPackageCreate, db: Session = Depends(get_db)):
+def update_ingredient_package(
+    package_id: int,
+    package: schemas.IngredientPackageCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_package = db.query(models.IngredientPackage).filter(models.IngredientPackage.id == package_id).first()
     if db_package is None:
         raise HTTPException(status_code=404, detail="配料包不存在")
@@ -47,7 +57,11 @@ def update_ingredient_package(package_id: int, package: schemas.IngredientPackag
 
 
 @router.delete("/{package_id}")
-def delete_ingredient_package(package_id: int, db: Session = Depends(get_db)):
+def delete_ingredient_package(
+    package_id: int,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_package = db.query(models.IngredientPackage).filter(models.IngredientPackage.id == package_id).first()
     if db_package is None:
         raise HTTPException(status_code=404, detail="配料包不存在")

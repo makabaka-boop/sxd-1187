@@ -36,6 +36,26 @@ def get_current_staff(
     return staff
 
 
+def get_admin_staff(
+    current_staff: models.Staff = Depends(get_current_staff)
+):
+    if current_staff.role != "admin":
+        raise HTTPException(status_code=403, detail="只有管理员可以操作基础数据")
+    return current_staff
+
+
+def get_current_staff_optional(
+    authorization: str = Header(None),
+    db: Session = Depends(get_db)
+):
+    if not authorization:
+        return None
+    try:
+        return get_current_staff(authorization=authorization, db=db)
+    except HTTPException:
+        return None
+
+
 @router.get("/staff/list", response_model=list)
 def list_active_staff(db: Session = Depends(get_db)):
     staff_list = db.query(models.Staff).filter(models.Staff.is_active == True).all()

@@ -4,6 +4,7 @@ from typing import List
 from ..database import get_db
 from ..models import models
 from ..schemas import schemas
+from .auth import get_admin_staff
 
 router = APIRouter(prefix="/staff", tags=["人员管理"])
 
@@ -28,7 +29,11 @@ def get_staff_member(staff_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=schemas.Staff)
-def create_staff(staff: schemas.StaffCreate, db: Session = Depends(get_db)):
+def create_staff(
+    staff: schemas.StaffCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_staff = models.Staff(**staff.model_dump())
     db.add(db_staff)
     db.commit()
@@ -37,7 +42,12 @@ def create_staff(staff: schemas.StaffCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{staff_id}", response_model=schemas.Staff)
-def update_staff(staff_id: int, staff: schemas.StaffCreate, db: Session = Depends(get_db)):
+def update_staff(
+    staff_id: int,
+    staff: schemas.StaffCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_staff = db.query(models.Staff).filter(models.Staff.id == staff_id).first()
     if db_staff is None:
         raise HTTPException(status_code=404, detail="人员不存在")
@@ -49,7 +59,11 @@ def update_staff(staff_id: int, staff: schemas.StaffCreate, db: Session = Depend
 
 
 @router.delete("/{staff_id}")
-def delete_staff(staff_id: int, db: Session = Depends(get_db)):
+def delete_staff(
+    staff_id: int,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_staff = db.query(models.Staff).filter(models.Staff.id == staff_id).first()
     if db_staff is None:
         raise HTTPException(status_code=404, detail="人员不存在")

@@ -257,15 +257,13 @@ const loadData = async () => {
         params.statuses = ['pending', 'preparing', 'replenishment'].join(',')
       }
     }
-    const res = await api.getMealPlans(params)
-    let data = res
-    if (onlyMine.value && authStore.user?.staff?.id) {
-      const myId = authStore.user.staff.id
-      data = data.filter(d => d.preparer_id === myId || d.status === 'pending' || d.status === 'replenishment')
+    if (onlyMine.value) {
+      params.my_preparation = true
     }
-    tableData.value = data
+    const res = await api.getMealPlans(params)
+    tableData.value = res
   } catch (error) {
-    ElMessage.error('加载数据失败')
+    ElMessage.error(error.response?.data?.detail || '加载数据失败')
   } finally {
     loading.value = false
   }

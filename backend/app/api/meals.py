@@ -4,6 +4,7 @@ from typing import List
 from ..database import get_db
 from ..models import models
 from ..schemas import schemas
+from .auth import get_admin_staff
 
 router = APIRouter(prefix="/meals", tags=["餐品管理"])
 
@@ -23,7 +24,11 @@ def get_meal(meal_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=schemas.Meal)
-def create_meal(meal: schemas.MealCreate, db: Session = Depends(get_db)):
+def create_meal(
+    meal: schemas.MealCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_meal = models.Meal(**meal.model_dump())
     db.add(db_meal)
     db.commit()
@@ -32,7 +37,12 @@ def create_meal(meal: schemas.MealCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{meal_id}", response_model=schemas.Meal)
-def update_meal(meal_id: int, meal: schemas.MealCreate, db: Session = Depends(get_db)):
+def update_meal(
+    meal_id: int,
+    meal: schemas.MealCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_meal = db.query(models.Meal).filter(models.Meal.id == meal_id).first()
     if db_meal is None:
         raise HTTPException(status_code=404, detail="餐品不存在")
@@ -44,7 +54,11 @@ def update_meal(meal_id: int, meal: schemas.MealCreate, db: Session = Depends(ge
 
 
 @router.delete("/{meal_id}")
-def delete_meal(meal_id: int, db: Session = Depends(get_db)):
+def delete_meal(
+    meal_id: int,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_meal = db.query(models.Meal).filter(models.Meal.id == meal_id).first()
     if db_meal is None:
         raise HTTPException(status_code=404, detail="餐品不存在")

@@ -4,6 +4,7 @@ from typing import List
 from ..database import get_db
 from ..models import models
 from ..schemas import schemas
+from .auth import get_admin_staff
 
 router = APIRouter(prefix="/stores", tags=["门店管理"])
 
@@ -23,7 +24,11 @@ def get_store(store_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=schemas.Store)
-def create_store(store: schemas.StoreCreate, db: Session = Depends(get_db)):
+def create_store(
+    store: schemas.StoreCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_store = db.query(models.Store).filter(models.Store.name == store.name).first()
     if db_store:
         raise HTTPException(status_code=400, detail="门店名称已存在")
@@ -35,7 +40,12 @@ def create_store(store: schemas.StoreCreate, db: Session = Depends(get_db)):
 
 
 @router.put("/{store_id}", response_model=schemas.Store)
-def update_store(store_id: int, store: schemas.StoreCreate, db: Session = Depends(get_db)):
+def update_store(
+    store_id: int,
+    store: schemas.StoreCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_store = db.query(models.Store).filter(models.Store.id == store_id).first()
     if db_store is None:
         raise HTTPException(status_code=404, detail="门店不存在")
@@ -47,7 +57,11 @@ def update_store(store_id: int, store: schemas.StoreCreate, db: Session = Depend
 
 
 @router.delete("/{store_id}")
-def delete_store(store_id: int, db: Session = Depends(get_db)):
+def delete_store(
+    store_id: int,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_store = db.query(models.Store).filter(models.Store.id == store_id).first()
     if db_store is None:
         raise HTTPException(status_code=404, detail="门店不存在")

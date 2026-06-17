@@ -4,6 +4,7 @@ from typing import List
 from ..database import get_db
 from ..models import models
 from ..schemas import schemas
+from .auth import get_admin_staff
 
 router = APIRouter(prefix="/time-slots", tags=["备餐时段管理"])
 
@@ -23,7 +24,11 @@ def get_time_slot(slot_id: int, db: Session = Depends(get_db)):
 
 
 @router.post("/", response_model=schemas.TimeSlot)
-def create_time_slot(slot: schemas.TimeSlotCreate, db: Session = Depends(get_db)):
+def create_time_slot(
+    slot: schemas.TimeSlotCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_slot = models.TimeSlot(**slot.model_dump())
     db.add(db_slot)
     db.commit()
@@ -32,7 +37,12 @@ def create_time_slot(slot: schemas.TimeSlotCreate, db: Session = Depends(get_db)
 
 
 @router.put("/{slot_id}", response_model=schemas.TimeSlot)
-def update_time_slot(slot_id: int, slot: schemas.TimeSlotCreate, db: Session = Depends(get_db)):
+def update_time_slot(
+    slot_id: int,
+    slot: schemas.TimeSlotCreate,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_slot = db.query(models.TimeSlot).filter(models.TimeSlot.id == slot_id).first()
     if db_slot is None:
         raise HTTPException(status_code=404, detail="时段不存在")
@@ -44,7 +54,11 @@ def update_time_slot(slot_id: int, slot: schemas.TimeSlotCreate, db: Session = D
 
 
 @router.delete("/{slot_id}")
-def delete_time_slot(slot_id: int, db: Session = Depends(get_db)):
+def delete_time_slot(
+    slot_id: int,
+    db: Session = Depends(get_db),
+    admin: models.Staff = Depends(get_admin_staff)
+):
     db_slot = db.query(models.TimeSlot).filter(models.TimeSlot.id == slot_id).first()
     if db_slot is None:
         raise HTTPException(status_code=404, detail="时段不存在")
