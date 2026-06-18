@@ -41,7 +41,8 @@
         <el-table-column label="操作" width="180" fixed="right">
           <template #default="{ row }">
             <el-button type="primary" size="small" link @click="handleEdit(row)">编辑</el-button>
-            <el-button type="danger" size="small" link @click="handleDelete(row)">停用</el-button>
+            <el-button v-if="row.is_active" type="danger" size="small" link @click="handleDelete(row)">停用</el-button>
+            <el-tag v-else type="info" size="small">已停用</el-tag>
           </template>
         </el-table-column>
       </el-table>

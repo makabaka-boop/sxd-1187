@@ -1,7 +1,12 @@
 <template>
   <div class="page-container">
     <div class="page-header">
-      <h2 class="page-title">备餐计划管理</h2>
+      <h2 class="page-title">
+        备餐计划管理
+        <el-tag v-if="activeFilterTag" type="warning" size="small" style="margin-left: 10px;">
+          {{ activeFilterTag }}
+        </el-tag>
+      </h2>
       <div>
         <el-button type="success" @click="handleExport">
           <el-icon><Download /></el-icon>
@@ -302,12 +307,14 @@
 
 <script setup>
 import { ref, reactive, onMounted, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { api } from '@/api'
 import { STATUS_MAP, STATUS_OPTIONS, ANOMALY_STATUS_MAP, ANOMALY_STATUS_OPTIONS,
   ANOMALY_TYPE_MAP, HANDLING_STATUS_MAP, SEVERITY_MAP } from '@/utils/constants'
 import { useAuthStore } from '@/stores/auth'
 
+const route = useRoute()
 const authStore = useAuthStore()
 const isAdmin = computed(() => authStore.role === 'admin')
 
@@ -336,7 +343,8 @@ const filters = reactive({
   reviewer_id: null,
   status: null,
   anomaly_status: null,
-  has_anomaly: null
+  has_anomaly: null,
+  anomaly_handling_status: null
 })
 
 const form = reactive({
@@ -402,6 +410,7 @@ const resetFilters = () => {
   filters.status = null
   filters.anomaly_status = null
   filters.has_anomaly = null
+  filters.anomaly_handling_status = null
   dateRange.value = []
   loadData()
 }
@@ -479,10 +488,16 @@ const handleDelete = (row) => {
 }
 
 const handleExport = () => {
-  const params = { ...filters }
-  if (!isAdmin.value && authStore.storeId) {
-    params.store_id = authStore.storeId
-  }
+  const params = {}
+  if (filters.store_id) params.store_id = filters.store_id
+  if (filters.meal_id) params.meal_id = filters.meal_id
+  if (filters.time_slot_id) params.time_slot_id = filters.time_slot_id
+  if (filters.preparer_id) params.preparer_id = filters.preparer_id
+  if (filters.reviewer_id) params.reviewer_id = filters.reviewer_id
+  if (filters.status) params.status = filters.status
+  if (filters.anomaly_status) params.anomaly_status = filters.anomaly_status
+  if (filters.has_anomaly !== null) params.has_anomaly = filters.has_anomaly
+  if (filters.anomaly_handling_status) params.anomaly_handling_status = filters.anomaly_handling_status
   if (dateRange.value && dateRange.value.length === 2) {
     params.start_date = dateRange.value[0]
     params.end_date = dateRange.value[1]
@@ -490,10 +505,31 @@ const handleExport = () => {
   api.exportMealPlans(params)
 }
 
+const activeFilterTag = computed(() => {
+  const tags = []
+  if (route.query.has_anomaly === 'true') {
+    const status = route.query.anomaly_handling_status
+    if (status === 'pending') {
+      tags.push('待处理异常')
+    } else if (status === 'closed') {
+      tags.push('已关闭异常')
+    } else {
+      tags.push('有异常')
+    }
+  }
+  return tags.join(' + ')
+})
+
 onMounted(() => {
   loadOptions()
   if (!isAdmin.value && authStore.storeId) {
     filters.store_id = authStore.storeId
+  }
+  if (route.query.has_anomaly === 'true') {
+    filters.has_anomaly = true
+    if (route.query.anomaly_handling_status) {
+      filters.anomaly_handling_status = route.query.anomaly_handling_status
+    }
   }
   loadData()
 })

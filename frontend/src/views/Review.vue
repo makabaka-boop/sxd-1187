@@ -15,14 +15,16 @@
             <span class="card-title">待复核</span>
           </div>
           <div class="card-value" style="color: #f56c6c;">{{ stats.pending }}</div>
+          <div class="card-subtitle">当前筛选待复核任务</div>
         </div>
       </el-col>
       <el-col :span="6">
         <div class="dashboard-card">
           <div class="card-header">
-            <span class="card-title">今日已复核</span>
+            <span class="card-title">已复核</span>
           </div>
           <div class="card-value" style="color: #67c23a;">{{ stats.approved }}</div>
+          <div class="card-subtitle">当前筛选可出品+已结束</div>
         </div>
       </el-col>
       <el-col :span="6">
@@ -31,6 +33,7 @@
             <span class="card-title">已退回</span>
           </div>
           <div class="card-value" style="color: #e6a23c;">{{ stats.rejected }}</div>
+          <div class="card-subtitle">当前筛选需补配任务</div>
         </div>
       </el-col>
       <el-col :span="6">
@@ -39,6 +42,7 @@
             <span class="card-title">可出品</span>
           </div>
           <div class="card-value" style="color: #409eff;">{{ stats.ready }}</div>
+          <div class="card-subtitle">当前筛选可出品任务</div>
         </div>
       </el-col>
     </el-row>
@@ -175,6 +179,14 @@
 
     <el-dialog v-model="reviewDialogVisible" title="复核处理" width="500px">
       <el-form :model="reviewForm" label-width="100px">
+        <el-form-item label="复核操作">
+          <el-tag :type="reviewForm.is_approved ? 'success' : 'danger'" size="large">
+            {{ reviewForm.is_approved ? '✓ 通过' : '✗ 退回' }}
+          </el-tag>
+          <span style="margin-left: 10px; color: #909399; font-size: 12px;">
+            ({{ reviewForm.is_approved ? '将标记为可出品状态' : '将标记为需补配状态' }})
+          </span>
+        </el-form-item>
         <el-form-item label="最终数量">
           <el-input-number v-model="reviewForm.final_quantity" :min="0" :max="1000" style="width: 100%;" />
         </el-form-item>
@@ -186,15 +198,12 @@
             placeholder="请说明发现的问题"
           />
         </el-form-item>
-        <el-form-item>
-          <el-checkbox v-model="reviewForm.is_approved">
-            确认通过
-          </el-checkbox>
-        </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="reviewDialogVisible = false">取消</el-button>
-        <el-button type="primary" @click="submitReview">确定</el-button>
+        <el-button :type="reviewForm.is_approved ? 'success' : 'danger'" @click="submitReview">
+          {{ reviewForm.is_approved ? '确认通过' : '确认退回' }}
+        </el-button>
       </template>
     </el-dialog>
 
@@ -352,19 +361,16 @@ const loadData = async () => {
       if (authStore.storeId) {
         params.store_id = authStore.storeId
       }
-      if (!filters.status) {
+      if (filters.status) {
+        params.status = filters.status
+      } else {
         params.statuses = ['reviewing', 'replenishment', 'ready', 'completed'].join(',')
       }
-    } else {
-      params.status = filters.status || undefined
     }
     if (onlyMine.value) {
       params.my_review = true
     }
-    const res = await api.getMealPlans({
-      ...params,
-      status: undefined
-    })
+    const res = await api.getMealPlans(params)
     tableData.value = res
   } catch (error) {
     ElMessage.error(error.response?.data?.detail || '加载数据失败')

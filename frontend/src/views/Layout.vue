@@ -1,9 +1,9 @@
 <template>
   <el-container class="layout-container">
-    <el-aside width="220px" class="sidebar">
-      <div class="logo">
+    <el-aside :width="sidebarCollapsed ? '0px' : '220px'" class="sidebar" :class="{ collapsed: sidebarCollapsed }">
+      <div class="logo" @click="sidebarCollapsed = !sidebarCollapsed" style="cursor: pointer;">
         <el-icon size="32" color="#409EFF"><Food /></el-icon>
-        <span class="logo-text">轻食备餐系统</span>
+        <span class="logo-text" v-if="!sidebarCollapsed">轻食备餐系统</span>
       </div>
       <el-menu
         :default-active="activeMenu"
@@ -11,6 +11,8 @@
         background-color="#001529"
         text-color="#fff"
         active-text-color="#409EFF"
+        :collapse="sidebarCollapsed"
+        :collapse-transition="false"
       >
         <el-menu-item index="/dashboard" v-if="authStore.visibleMenus.includes('dashboard')">
           <el-icon><Odometer /></el-icon>
@@ -59,6 +61,9 @@
     <el-container>
       <el-header class="header">
         <div class="header-left">
+          <el-button text @click="sidebarCollapsed = !sidebarCollapsed" class="toggle-btn">
+            <el-icon size="20"><Fold v-if="!sidebarCollapsed" /><Expand v-else /></el-icon>
+          </el-button>
           <el-breadcrumb separator="/">
             <el-breadcrumb-item v-for="item in breadcrumbs" :key="item.path">
               {{ item.title }}
@@ -124,6 +129,7 @@ import { useAuthStore } from '@/stores/auth'
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+const sidebarCollapsed = ref(false)
 
 const activeMenu = computed(() => route.path)
 
@@ -185,6 +191,13 @@ onMounted(() => {
 .sidebar {
   background: #001529;
   overflow-x: hidden;
+  transition: width 0.3s;
+  flex-shrink: 0;
+}
+
+.sidebar.collapsed {
+  width: 0 !important;
+  overflow: hidden;
 }
 
 .logo {
@@ -207,6 +220,10 @@ onMounted(() => {
   border-right: none;
 }
 
+.sidebar :deep(.el-menu--collapse) {
+  width: 64px;
+}
+
 .header {
   background: #fff;
   display: flex;
@@ -214,6 +231,16 @@ onMounted(() => {
   align-items: center;
   padding: 0 20px;
   box-shadow: 0 1px 4px rgba(0, 21, 41, 0.08);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.toggle-btn {
+  padding: 8px;
 }
 
 .header-right {
@@ -271,5 +298,23 @@ onMounted(() => {
   background: #f0f2f5;
   overflow-y: auto;
   padding: 0;
+}
+
+@media (max-width: 768px) {
+  .logo-text {
+    display: none;
+  }
+
+  .current-store span {
+    display: none;
+  }
+
+  .user-detail {
+    display: none;
+  }
+
+  .header-right {
+    gap: 10px;
+  }
 }
 </style>

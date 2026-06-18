@@ -39,6 +39,7 @@ def get_meal_plans(
     statuses: Optional[str] = None,
     anomaly_status: Optional[str] = None,
     has_anomaly: Optional[bool] = None,
+    anomaly_handling_status: Optional[str] = None,
     start_date: Optional[date] = None,
     end_date: Optional[date] = None,
     my_preparation: bool = False,
@@ -114,6 +115,15 @@ def get_meal_plans(
             query = query.filter(models.MealPlan.anomaly_status != "none")
         else:
             query = query.filter(models.MealPlan.anomaly_status == "none")
+    if anomaly_handling_status:
+        if anomaly_handling_status == "pending":
+            query = query.filter(
+                models.MealPlan.anomaly_status.in_(["has_pending", "processing"])
+            )
+        elif anomaly_handling_status == "closed":
+            query = query.filter(
+                models.MealPlan.anomaly_status == "all_closed"
+            )
     if start_date:
         query = query.filter(models.MealPlan.plan_date >= start_date)
     if end_date:

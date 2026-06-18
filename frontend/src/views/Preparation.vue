@@ -15,6 +15,7 @@
             <span class="card-title">待备料</span>
           </div>
           <div class="card-value" style="color: #f56c6c;">{{ stats.pending }}</div>
+          <div class="card-subtitle">当前筛选待备料任务</div>
         </div>
       </el-col>
       <el-col :span="6">
@@ -23,6 +24,7 @@
             <span class="card-title">备料中</span>
           </div>
           <div class="card-value" style="color: #e6a23c;">{{ stats.preparing }}</div>
+          <div class="card-subtitle">当前筛选备料中任务</div>
         </div>
       </el-col>
       <el-col :span="6">
@@ -31,14 +33,16 @@
             <span class="card-title">需补配</span>
           </div>
           <div class="card-value" style="color: #f56c6c;">{{ stats.replenishment }}</div>
+          <div class="card-subtitle">当前筛选需补配任务</div>
         </div>
       </el-col>
       <el-col :span="6">
         <div class="dashboard-card">
           <div class="card-header">
-            <span class="card-title">今日已完成</span>
+            <span class="card-title">已完成</span>
           </div>
           <div class="card-value" style="color: #67c23a;">{{ stats.done }}</div>
+          <div class="card-subtitle">当前筛选已提交复核任务</div>
         </div>
       </el-col>
     </el-row>

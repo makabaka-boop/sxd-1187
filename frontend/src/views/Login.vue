@@ -34,6 +34,12 @@
               </el-form-item>
 
               <template v-if="selectedRole">
+                <el-form-item>
+                  <el-button text @click="selectedRole = ''; selectedStaffId = null;">
+                    <el-icon><ArrowLeft /></el-icon>
+                    返回重新选择角色
+                  </el-button>
+                </el-form-item>
                 <el-form-item label="所属门店">
                   <el-select
                     v-model="filterStoreId"

@@ -267,9 +267,13 @@ const loadData = async () => {
 }
 
 const goToAnomalyList = (handling_status) => {
+  const query = { has_anomaly: 'true' }
+  if (handling_status) {
+    query.anomaly_handling_status = handling_status
+  }
   router.push({
     path: '/meal-plans',
-    query: handling_status ? { has_anomaly: 'true' } : { has_anomaly: 'true' }
+    query
   })
 }
 
